@@ -28,8 +28,8 @@ const canManage = () => role() !== "crew";
 
 /* ---------- photos: the device camera, downscaled, kept on this device until the database exists ---------- */
 const PHOTO_BIG = {};   /* v0.33: a sharper copy of the last few captures, in memory only, for the invoice reader. The kept photo stays 900 px to spare the phone's storage */
-function takePhoto(cb) {
-  const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.setAttribute("capture", "environment");
+function takePhoto(cb, gallery) {   /* v0.39.2: gallery=true (Receive invoice only) lets the phone offer its gallery too; proof photos stay camera-only */
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; if (!gallery) inp.setAttribute("capture", "environment");
   inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; const url = URL.createObjectURL(f); const img = new Image();
     img.onload = () => { const c = document.createElement("canvas"); const s = Math.min(1, 900 / Math.max(img.width, img.height)); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); const id = "ph-" + Date.now(); S.photos[id] = c.toDataURL("image/jpeg", 0.72);
@@ -41,7 +41,7 @@ function takePhoto(cb) {
 }
 const thumb = (id, cls = "") => id && S.photos[id] ? `<img class="thumb ${cls}" src="${S.photos[id]}" alt="photo" onclick="event.stopPropagation();openPhoto('${id}')">` : "";
 function openPhoto(id) { const d = document.createElement("div"); d.className = "sheet-bg"; d.onclick = () => d.remove(); d.innerHTML = `<img src="${S.photos[id]}" style="max-width:96vw;max-height:90vh;border-radius:12px;margin:auto">`; document.body.appendChild(d); }
-const photoBtn = (label, onId, has) => `<button class="photo ${has ? "has" : ""}" onclick="takePhoto(id=>{${onId}})">${ic("camera-01")} ${has ? "Retake" : label}</button>`;
+const photoBtn = (label, onId, has, gallery) => `<button class="photo ${has ? "has" : ""}" onclick="takePhoto(id=>{${onId}}${gallery ? ",true" : ""})">${ic("camera-01")} ${has ? "Retake" : label}</button>`;
 
 /* ---------- roles & tabs ---------- */
 const ICON = { home: "home-02", check: "clipboard-check", grid: "grid-01", box: "package", alert: "alert-triangle", cash: "bank-note-01", dots: "dots-horizontal", list: "list", finance: "wallet-02", sun: "sun", coins: "coins-01" };
@@ -229,7 +229,7 @@ function viewReceive_v1() {
     <div class="field"><label>Add an item</label><div style="display:flex;gap:8px"><select class="in" id="rcitem">${itemOpts}</select><button class="btn primary" onclick="rcAdd()">Qty</button></div></div>
     ${lines ? `<div class="list">${lines}</div>` : `<div class="mut small">No lines yet.</div>`}
     ${rc.kind === "purchase" ? `<div class="field"><label>Amount paid (₱)</label><input class="in num" inputmode="decimal" value="${esc(rc.amount)}" oninput="rc.amount=this.value"></div>` : ""}
-    ${rc.kind !== "pullout" ? `<div>${photoBtn(rc.kind === "purchase" ? "Photo of the receipt (required)" : "Photo of the invoice or goods (required)", "rc.photo=id;render()", rc.photo)}${thumb(rc.photo, "big")}</div>` : ""}
+    ${rc.kind !== "pullout" ? `<div>${photoBtn(rc.kind === "purchase" ? "Photo of the receipt (required)" : "Photo of the invoice or goods (required)", "rc.photo=id;render()", rc.photo, true)}${thumb(rc.photo, "big")}</div>` : ""}
     <div class="bottom-act"><button class="btn primary full" ${ok ? "" : "disabled"} onclick="rcSave()">Save · ${rc.lines.length} line${rc.lines.length === 1 ? "" : "s"}</button></div>${padHTML()}`, { back: role() === "crew" ? "#/today" : "#/stock" });
 }
 function rcAdd() { const id = $("#rcitem").value; openPad(id, "receive", (qty, text) => { if (!qty) return; let price = null; if (rc.kind !== "pullout") { const p = prompt("Price per " + Store.item(id).unit + " (₱) — leave empty if not on the invoice", Store.lastPrice(id) ? Store.lastPrice(id).price : ""); price = p ? parseFloat(p) : null; } rc.lines.push({ item: id, qty, text, price }); }); }

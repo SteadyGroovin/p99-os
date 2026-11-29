@@ -134,6 +134,6 @@ const Sync = {
   async reload() { if (typeof sb === "undefined" || !sb.rpc || typeof loadRecords !== "function") return; const { data, error } = await loadRecords(); if (error) { this.err = error.message; return; } const ob = this.outbox; this.init(data); this.outbox = ob; this.put(this.K.outbox, ob); if (typeof render === "function") render(); },
 };
 /* the camera capture goes to the bucket as soon as it is taken; app.js (loaded after this file) calls hookPhoto() once takePhoto exists */
-Sync.hookPhoto = function () { if (typeof takePhoto !== "function" || takePhoto._synced) return; const _takePhoto = takePhoto; takePhoto = function (cb) { _takePhoto(id => { Sync.upload(id); cb(id); }); }; takePhoto._synced = true; };
+Sync.hookPhoto = function () { if (typeof takePhoto !== "function" || takePhoto._synced) return; const _takePhoto = takePhoto; takePhoto = function (cb, gallery) { _takePhoto(id => { Sync.upload(id); cb(id); }, gallery); }; takePhoto._synced = true; };
 Sync.hookPhoto();
 if (window.OS_LOADED) Sync.init(window.OS_LOADED);
