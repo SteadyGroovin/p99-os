@@ -467,6 +467,7 @@ function render() {
     case "recipe": html = viewRecipe(seg[1]); break;
     case "password": html = viewPassword(); break;
     case "papers": html = viewPapers(seg[1]); break;
+    case "contracts": html = viewContracts(seg[1]); break;   /* v0.42: every lease clause by clause (contracts-v2.js, migration 067) */
     case "questions": html = viewQuestions(); break;   /* v0.28: open questions answered in the app (questions-v2.js, migration 052) */      /* v0.23: permits, lease and rent per place (papers-v2.js) */
     default: html = role() === "walk" ? viewWalk() : viewToday();
   }

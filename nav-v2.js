@@ -22,7 +22,7 @@ const MODULES = [
   ["order", "Order", "#/order", "coins", "Buying"], ["approve", "Approve", "#/approve", "check", "Buying"], ["bills", "Bills", "#/bills", "coins", "Buying"], ["purchases", "Purchases", "#/purchases", "coins", "Buying"], ["suppliers", "Suppliers", "#/suppliers", "coins", "Buying"],
   ["overview", "Overview", "#/overview", "finance", "Money"], ["money", "Funds", "#/money", "finance", "Money"], ["finance", "P&L", "#/finance", "finance", "Money"], ["books", "Month close", "#/books", "finance", "Money"], ["accounts", "Accounts", "#/accounts", "finance", "Money"],
   ["tasks", "Tasks", "#/tasks", "list", "Team"], ["questions", "Questions", "#/questions", "list", "Team"], ["report", "Tickets", "#/report", "alert", "Team"], ["clean", "Clean", "#/clean", "check", "Team"], ["logins", "Logins", "#/logins", "dots", "Team"],
-  ["papers", "Papers", "#/papers", "list", "Office"],
+  ["papers", "Papers", "#/papers", "list", "Office"], ["contracts", "Contracts", "#/contracts", "list", "Office"],
   ["items", "Items", "#/items", "box", "Catalogue"], ["recipes", "Recipes", "#/recipes", "list", "Catalogue"], ["sizes", "Pack sizes", "#/sizes", "box", "Catalogue"],
   ["users", "Users", "#/users", "dots", "Settings"], ["stores", "Stores", "#/stores", "dots", "Settings"], ["rules", "Rules", "#/rules", "dots", "Settings"], ["more", "Device", "#/more", "dots", "Settings"],
 ];
@@ -56,7 +56,8 @@ function canOpen(s0) {
   if (s0 === "logins") return m || r === "officer";   /* v0.30: Hannah creates and resets the store logins (edge function store-login) */
   if (r === "officer") return ["", "today", "walk", "cash", "stock", "stock-all", "count", "receive", "receipts", "transfers", "transfer", "variance", "minimums", "items", "item", "sizes", "order", "suppliers", "supplier", "recipes", "recipe", "tasks", "task", "report", "clean", "papers", "questions", "more", "settings", "who", "password", "modules"].includes(s0);
   if (s0 === "questions") return m || adm;   /* v0.28 (migration 052): open questions for the officer, the office and the owners */
-  if (s0 === "papers") return m || adm;   /* the office (admin, finance) and the owners */
+  if (s0 === "papers") return m || adm;
+  if (s0 === "contracts") return m || (adm && !fin);   /* v0.42 (migration 067): the lease terms carry rent, so the same people as site_rent (master, admin) */   /* the office (admin, finance) and the owners */
   if (r === "lead") return ["", "today", "tasks", "task", "stock", "count", "receive", "receipts", "items", "item", "order", "minimums", "sizes", "suppliers", "supplier", "more", "settings", "who", "password", "modules"].includes(s0);
   if (s0 === "minimums") return m;   /* v0.36 (migration 061): the lead, the admin officer and the owners set "order below" / "fill up to" */
   if (["sales", "finance", "approve", "users", "rules"].includes(s0)) return m;

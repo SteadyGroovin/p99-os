@@ -153,6 +153,7 @@ function viewPaperPlace(loc) {
   return shell(`<span class="pname big" style="--pc:${papCol(loc)}"><i></i>${esc(l.name)}</span>`, `${s.total - s.missing - s.expired} of ${s.total} papers in${s.soon ? ` · ${s.soon} expiring` : ""}`, `
     <section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Place</h2><button class="btn sm" onclick="papFacts('${loc}')">Edit</button></div><div class="itwrap" style="margin-top:8px">${facts}</div></section>
     <section class="card"><h2>Checklist</h2><div class="itwrap"><table class="itbl"><thead><tr><th>Paper</th><th class="h1">What it is</th><th>Status</th><th class="n">Expires</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>
+    ${typeof conPlaceCard === "function" ? conPlaceCard(loc) : ""}
     ${papAssetsHTML(loc)}
     ${papSheetHTML()}`, { back: "#/papers" });
 }
