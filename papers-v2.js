@@ -32,7 +32,10 @@ async function papLoad(force) {
 
 /* ---------- status ---------- */
 const PAP_ORDER = ["P99", "MCC", "DC", "STO", "MCBC", "BK", "DH", "OK", "SP"];   /* places in one building sit together (037) */
-const papLocs = () => PAP.locs.filter(l => ["store", "office", "storage"].includes(l.kind)).sort((a, b) => (PAP_ORDER.indexOf(a.code) + 99) % 99 - (PAP_ORDER.indexOf(b.code) + 99) % 99);
+/* v0.42.1 (Stefan, 2 Dec: "storage belongs to DC, so it has no single row or column"): D'Mall Storage is part of Dragon Crepe in Papers; it stays a stock location everywhere else */
+const PAP_PART = { DC: ["STO"] };
+const papPartOf = c => Object.keys(PAP_PART).find(k => PAP_PART[k].includes(c));
+const papLocs = () => PAP.locs.filter(l => ["store", "office"].includes(l.kind) && !papPartOf(l.code)).sort((a, b) => (PAP_ORDER.indexOf(a.code) + 99) % 99 - (PAP_ORDER.indexOf(b.code) + 99) % 99);
 const papLocName = c => ((PAP.locs.find(l => l.code === c) || {}).name) || c;
 const papDays = d => d ? Math.round((new Date(d + "T00:00:00") - new Date(today() + "T00:00:00")) / 864e5) : null;
 const papDate = d => d ? new Date(d + "T00:00:00").toLocaleDateString("en-PH", { day: "numeric", month: "short", year: "numeric" }) : "";
@@ -120,7 +123,7 @@ function viewPapers(loc) {
   const bar = s => { const ok = s.total - s.missing - s.expired - s.soon, w = v => (100 * v / (s.total || 1)).toFixed(1) + "%";
     return `<div class="pbar" title="${ok + s.soon} of ${s.total} on file"><i class="ok" style="width:${w(ok)}"></i><i class="warn" style="width:${w(s.soon)}"></i><i class="bad" style="width:${w(s.expired)}"></i></div><div class="tiny mut num">${ok + s.soon} of ${s.total}${s.expired ? ` · <span class="pbad">${s.expired} expired</span>` : ""}</div>`; };
   const rows = sums.map(([l, s, f]) => `<tr onclick="go('#/papers/${l.code}')" tabindex="0" onkeydown="if(event.key==='Enter')go('#/papers/${l.code}')">
-      <td class="nm"><span class="pname" style="--pc:${papCol(l.code)}"><i></i>${esc(l.name)}</span><div class="sub2" style="white-space:normal;max-width:none">${esc(f.building || "")}</div></td><td class="h1 mut wrapc">${esc(f.address || "—")}</td>
+      <td class="nm"><span class="pname" style="--pc:${papCol(l.code)}"><i></i>${esc(l.name)}</span><div class="sub2" style="white-space:normal;max-width:none">${esc([f.building, (PAP_PART[l.code] || []).map(c => "with " + papLocName(c)).join(", ")].filter(Boolean).join(" · "))}</div></td><td class="h1 mut wrapc">${esc(f.address || "—")}</td>
       ${rentOK ? `<td class="n num">${papPeso(papRent(l.code).rent_month)}</td>` : ""}<td class="n num h1">${f.floor_m2 ? fmt(+f.floor_m2) + " m²" : "—"}</td>
       <td class="pbarc">${bar(s)}</td><td class="n h1">${f.lease_end ? papDate(f.lease_end) : "—"}</td><td class="n mut h7" style="width:24px">›</td></tr>`).join("");
   return shell("Papers", "permits, lease and rent per place", `
@@ -136,12 +139,13 @@ function viewPapers(loc) {
 
 /* ---------- one place ---------- */
 function viewPaperPlace(loc) {
+  if (papPartOf(loc)) loc = papPartOf(loc);   /* an old link to D'Mall Storage opens Dragon Crepe */
   const l = PAP.locs.find(x => x.code === loc); if (!l) return shell("Papers", "", `<div class="alert info">No such place.</div>`, { back: "#/papers" });
   const f = PAP.facts[loc] || {}, s = papSummary(loc);
   const fact = (lab, val) => `<tr><td style="font-weight:500;color:var(--mut);width:34%">${lab}</td><td style="white-space:normal">${val}</td></tr>`;
   const leaseN = papDays(f.lease_end);
   const facts = `<table class="itbl"><tbody>
-    ${fact("Address", esc(f.address || "—"))}${f.building ? fact("Building", esc(f.building) + papMates(loc)) : ""}${fact("Floor area", f.floor_m2 ? fmt(+f.floor_m2) + " m²" : "—")}${fact("Landlord", esc(f.landlord || "—"))}
+    ${fact("Address", esc(f.address || "—"))}${f.building ? fact("Building", esc(f.building) + papMates(loc)) : ""}${PAP_PART[loc] ? fact("Also", PAP_PART[loc].map(papLocName).map(esc).join(", ")) : ""}${fact("Floor area", f.floor_m2 ? fmt(+f.floor_m2) + " m²" : "—")}${fact("Landlord", esc(f.landlord || "—"))}
     ${papRentOK() ? fact("Rent / month", `<b class="num">${papPeso(papRent(loc).rent_month)}</b>${papRent(loc).rent_note ? `<div class="tiny mut" style="white-space:normal">${esc(papRent(loc).rent_note)}</div>` : ""}`) + fact("Deposit", `<span class="num">${papPeso(papRent(loc).deposit)}</span>`) : ""}
     ${fact("Lease", f.lease_start || f.lease_end ? `${papDate(f.lease_start) || "?"} – ${papDate(f.lease_end) || "?"}${leaseN != null && leaseN <= 90 ? " " + (leaseN < 0 ? chip("bad", "ended") : chip("warn", `ends in ${leaseN} d`)) : ""}` : "—")}
     ${fact("Renewal", f.renewal_day ? papDate(f.renewal_day) : "—")}${f.note ? fact("Note", esc(f.note)) : ""}</tbody></table>`;
