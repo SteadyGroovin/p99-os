@@ -244,8 +244,8 @@ function rcSave() { const total = rc.total !== "" && rc.total != null ? parseFlo
     location: loc, synced: false, lines: rc.lines.map(l => ({ item: l.item, qty: l.qty, text: l.text, price: l.price, size: l.size > 0 ? l.size : null, exp: l.exp || null })) });   /* v0.29: the expiry typed at Receive was dropped here since v0.24 */
   rc.lines.forEach(l => { const it = Store.item(l.item); if (it && it.sizeUnknown && l.size > 0) { it.per = l.size; it.sizeUnknown = false; } });   /* v0.13 */
   if (rc.po) { const o = (S.orders || []).find(x => x.id === rc.po); if (o) o.status = "received"; }
-  const toHO = role() === "walk" && (!financeLogin() || rc.location === "HO");   /* v0.18: Finance receives anywhere; Head Office deliveries go on to the transfers */
-  rc = null; save(); toast(photoOnly ? "Saved — the office adds the items." : toHO ? "Saved at Head Office." : "Saved — stock updated."); go(role() === "crew" ? "#/today" : toHO ? "#/transfers" : "#/stock"); }
+  const toHO = role() === "walk" && (!financeLogin() || rc.location === "STO");   /* v0.18: Finance receives anywhere; storage-room deliveries go on to the transfers (v0.40: Head Office moved into D'Mall Storage, migration 065) */
+  rc = null; save(); toast(photoOnly ? "Saved — the office adds the items." : toHO ? "Saved at the storage room." : "Saved — stock updated."); go(role() === "crew" ? "#/today" : toHO ? "#/transfers" : "#/stock"); }
 
 /* ---------- ITEMS ---------- */
 let itemQ = "";

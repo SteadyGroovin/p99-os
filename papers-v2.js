@@ -31,7 +31,7 @@ async function papLoad(force) {
 }
 
 /* ---------- status ---------- */
-const PAP_ORDER = ["P99", "MCC", "DC", "STO", "MCBC", "BK", "DH", "HO", "OK", "SP"];   /* places in one building sit together (037) */
+const PAP_ORDER = ["P99", "MCC", "DC", "STO", "MCBC", "BK", "DH", "OK", "SP"];   /* places in one building sit together (037) */
 const papLocs = () => PAP.locs.filter(l => ["store", "office", "storage"].includes(l.kind)).sort((a, b) => (PAP_ORDER.indexOf(a.code) + 99) % 99 - (PAP_ORDER.indexOf(b.code) + 99) % 99);
 const papLocName = c => ((PAP.locs.find(l => l.code === c) || {}).name) || c;
 const papDays = d => d ? Math.round((new Date(d + "T00:00:00") - new Date(today() + "T00:00:00")) / 864e5) : null;

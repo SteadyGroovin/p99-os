@@ -16,8 +16,8 @@ async function grpLoad() {
   } catch (e) { GRP.state = "fail"; }
   if (/^#\/(item\/|supplier\/|stock-all)/.test(location.hash) && typeof render === "function") render();
 }
-const grpStoreName = c => c === "HO" ? "Head Office" : c === "STO" ? "Storage room" : (typeof locName === "function" ? locName(c) : c) || c;
-const grpStoreOrder = ["STO", "P99", "MCC", "DC", "MCBC", "BK", "DH", "OK", "SP", "HO"];
+const grpStoreName = c => c === "STO" ? "Storage room" : (typeof locName === "function" ? locName(c) : c) || c;
+const grpStoreOrder = ["STO", "P99", "MCC", "DC", "MCBC", "BK", "DH", "OK", "SP"];
 const grpSortStores = (a, b) => (grpStoreOrder.indexOf(a.store) + 99) % 99 - (grpStoreOrder.indexOf(b.store) + 99) % 99;
 function grpQty(r) {   /* in the item's own unit: grams as kg, ml as L, pieces as they are */
   if (r.on_hand == null) return null; const v = +r.on_hand;

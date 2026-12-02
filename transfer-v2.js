@@ -4,10 +4,10 @@
    Chats it replaces: "pull out items at the office 2 boxes aluminum foil…" (store side) and "Delivered here in the office, 12 boxes of Aluminum Foils" (office side) — two posts in two groups, never reconciled. */
 
 let tr = null;                                              /* the form in progress */
-const LOC_FALLBACK = [{ code: "P99", name: "Pizza 99", kind: "store" }, { code: "HO", name: "Head Office", kind: "office" }, { code: "STO", name: "Storage room", kind: "storage" }, { code: "DC", name: "Dragon Crepe", kind: "store" }, { code: "MCC", name: "My Crepes Cafe", kind: "store" }, { code: "MCBC", name: "My Crepes Beach Club", kind: "store" }, { code: "BK", name: "Burger Kong", kind: "store" }];
+const LOC_FALLBACK = [{ code: "P99", name: "Pizza 99", kind: "store" }, { code: "STO", name: "D'Mall Storage", kind: "storage" }, { code: "DC", name: "Dragon Crepe", kind: "store" }, { code: "MCC", name: "My Crepes Cafe", kind: "store" }, { code: "MCBC", name: "My Crepes Beach Club", kind: "store" }, { code: "BK", name: "Burger Kong", kind: "store" }];
 const locs = () => (S.locations && S.locations.length) ? S.locations : LOC_FALLBACK;
 const locName = c => { const l = locs().find(x => x.code === c); return l ? l.name : c; };
-const myLoc = () => role() === "walk" ? "HO" : (typeof curStore === "function" && curStore()) || "P99";   /* where this login stands: the office the Head Office side, a store login its own store (v0.21.0: every store, not only Pizza 99) */
+const myLoc = () => role() === "walk" ? "STO" : (typeof curStore === "function" && curStore()) || "P99";   /* where this login stands: the office the Head Office side, a store login its own store (v0.21.0: every store, not only Pizza 99) */
 const isStorage = c => { const l = locs().find(x => x.code === c); return !!(l && l.kind === "storage"); };   /* v0.21.0: the storage room has no keeper; a pull-out from it closes itself (migration 033) */
 const trSideOpen = t => t.status === "released" ? "receive" : t.status === "received" ? "release" : null; /* which side is still missing */
 /* may this login post that side of this transfer? owners both; the office the Head Office side; the store its own side */
@@ -27,8 +27,8 @@ function viewTransfers() {
   const byLoc = {}; (S.held || []).forEach(h => (byLoc[h.location] = byLoc[h.location] || []).push(h));
   const held = Object.keys(byLoc).length ? `<section class="card"><h2>Held for Pizza 99 elsewhere <span class="tiny mut">from deliveries and transfers recorded here</span></h2>${Object.keys(byLoc).map(code => `<div class="txday">${esc(locName(code))}</div><div class="list">${byLoc[code].sort((a, b) => b.on_hand - a.on_hand).map(h => { const it = Store.item(h.item); const q = h.count_units != null ? h.count_units : h.on_hand; return `<div class="row"><div class="main"><div class="name">${esc(it ? it.name : h.item)}</div></div><div class="right"><div class="v num ${q < 0 ? "band-bad" : ""}">${fmt(q)}</div><div class="l">${esc(it ? it.unit : "")}${q < 0 ? " · more released than delivered" : ""}</div></div></div>`; }).join("")}</div>`).join("")}</section>` : "";
   const r = role();
-  const acts = `<div class="skact">${r === "walk" || r === "master" ? `<button class="btn primary" onclick="trStart('release','HO','P99')">${ic("package", "sm")}Release from Head Office</button>` : ""}${r !== "walk" ? `<button class="btn primary" onclick="trStart('receive','STO',myLoc() === 'HO' ? 'P99' : myLoc())">${ic("package", "sm")}Take from storage room</button><button class="btn" onclick="trStart('receive','HO',myLoc() === 'HO' ? 'P99' : myLoc())">${ic("package", "sm")}Pull-out arrived</button>` : ""}</div>`;
-  return shell("Transfers", "storage room, Head Office and the stores", acts
+  const acts = `<div class="skact">${r === "walk" ? `<button class="btn primary" onclick="trStart('release','STO','P99')">${ic("package", "sm")}Release from storage</button>` : ""}${r !== "walk" ? `<button class="btn primary" onclick="trStart('receive','STO',myLoc() === 'STO' ? 'P99' : myLoc())">${ic("package", "sm")}Take from storage room</button><button class="btn" onclick="trStart('receive','HO',myLoc() === 'HO' ? 'P99' : myLoc())">${ic("package", "sm")}Pull-out arrived</button>` : ""}</div>`;
+  return shell("Transfers", "the storage room and the stores", acts
     + sec("Waiting for you", mine, "Nothing to confirm.")
     + sec("Waiting for the other side", other, "Nothing open.")
     + (diff.length ? sec("Differences", diff, "") : "")

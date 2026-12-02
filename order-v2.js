@@ -60,7 +60,7 @@ function viewOrder() {
   };
   const mine = (S.orders || []).filter(o => o.status !== "cancelled" && o.status !== "received").sort((a, b) => a.day < b.day ? 1 : -1);
   return shell("Order", dayLong(today()), `
-    ${odCanSend() ? `<div class="alert info">The list shows what drops under its reorder point before the next delivery can arrive. Quantities are in the unit you buy. Change them with − and +, then send per supplier. Check the storage room and head office first.</div>`
+    ${odCanSend() ? `<div class="alert info">The list shows what drops under its reorder point before the next delivery can arrive. Quantities are in the unit you buy. Change them with − and +, then send per supplier. Check the storage room first.</div>`
       : `<div class="alert info"><b>Hannah orders for every store.</b> This is what the app thinks you need from your counts. Something urgent, or missing here? Tap <b>Tell Hannah</b>.</div>`}
     ${uncounted ? `<div class="tiny mut">${uncounted} item${uncounted === 1 ? "" : "s"} not counted yet: count them once so they can show up here.</div>` : ""}
     <div class="chips" style="margin:8px 0"><button class="chip ${odAll ? "" : "info"}" onclick="odAll=false;render()">Due now (${REORDER.filter(r => r.order_now).length})</button><button class="chip ${odAll ? "info" : ""}" onclick="odAll=true;render()">All items</button><button class="chip" onclick="odRefresh()">Refresh levels</button>${canOpen("minimums") ? `<button class="chip" onclick="go('#/minimums')">Minimums</button>` : ""}</div>
@@ -122,7 +122,7 @@ function apDecide(id, decision) {
    Dev page and offline: falls back to the selected store's bills from os_load (MONEY). */
 const BP = { all: null, at: 0, loading: false, err: null, store: "all", photos: {}, queue: null, pos: 0, differ: false,
   open: {}, allOpen: false, done: {}, differId: null };   /* v0.39: bills open in place in the list (open), "Show every bill open" (allOpen), checked this visit stay in To check (done) */
-const BP_STORE = { P99: "Pizza 99", BK: "Burger Kong", DC: "Dragon Crepe", MCC: "My Crepes Cafe", MCBC: "Beach Club", HO: "Head office", STO: "Storage" };
+const BP_STORE = { P99: "Pizza 99", BK: "Burger Kong", DC: "Dragon Crepe", MCC: "My Crepes Cafe", MCBC: "Beach Club", STO: "Storage" };
 const bpLive = () => typeof sb !== "undefined" && sb.rpc && !(window.OS_LOADED && window.OS_LOADED.dev);
 const bpItemsText = b => (b.items || []).map(i => `${i.qty} ${i.unit} ${i.name}`).join("; ") || b.lines || b.note || "";
 function bpRows() {                       /* every bill this login may see, in one shape */
