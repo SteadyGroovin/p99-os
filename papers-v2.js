@@ -1,4 +1,4 @@
-/* papers-v2.js — Papers: every place's facts and its permits checklist (v0.23.0, 2026-11-16, migration 036).
+/* papers-v2.js — Papers: every place's facts and its permits checklist (v0.23.0, 2026-11-16, migration 036; overview redrawn v0.41.0, 2026-12-02).
    Stefan, 15 Nov: "we want the operating system to … exactly know how much the rent is, the square meters, the address, the renewal date,
    if the fire permit is uploaded … pretty much a checklist." One page per place (the five stores, Head Office, D'Mall Storage).
    Data: location, site_fact (address, m², landlord, lease, renewal), site_rent (rent, deposit; not for the officer, 042), paper_type (the checklist), paper (one row per
@@ -64,38 +64,73 @@ function papSummary(loc) {
 const papMates = loc => { const b = (PAP.facts[loc] || {}).building; const m = b ? Object.values(PAP.facts).filter(f => f.building === b && f.location !== loc).map(f => papLocName(f.location)) : []; return m.length ? `<div class="tiny mut">with ${m.map(esc).join(", ")} · rent kept apart</div>` : ""; };
 const papPeso = v => v == null || v === "" ? "—" : peso(+v);
 
-/* ---------- the overview ---------- */
+/* ---------- the overview ----------
+   v0.41.0 (2 Dec 2026, Stefan: "a little bit overwhelming … maybe color-code the different branches"): every place has its own colour
+   (a dot beside its name everywhere on this page); "Coming up" groups the same paper on the same date into one line (four barangay
+   clearances → one) and splits overdue from due soon; a grid shows every paper against every place at a glance; the places table
+   shows a bar of how much is on file instead of a red count. Missing is a hollow ring, not red: red is kept for what has expired. */
+const PAP_COL = { P99: "#C026D3", MCC: "#8B5CFF", DC: "#2E6BFF", STO: "#94A3B8", MCBC: "#06B6D4", BK: "#B8662E", DH: "#4F46E5", OK: "#6B4226", SP: "#475569" };
+const PAP_SHORT = { P99: "P99", MCC: "MCC", DC: "DC", STO: "Storage", MCBC: "MCBC", BK: "BK", DH: "Döner", OK: "O KOKO", SP: "Steampunk" };
+const papCol = c => PAP_COL[c] || "var(--n400)";
+const papTag = (c, full) => `<button class="ptag" style="--pc:${papCol(c)}" onclick="event.stopPropagation();go('#/papers/${c}')"><i></i>${esc(full ? papLocName(c) : PAP_SHORT[c] || c)}</button>`;
+const papAgo = n => n < -60 ? `${Math.round(-n / 30.4)} mo ago` : `${-n} d ago`;
+function papCell(loc, t) {   /* one dot of the grid */
+  const x = papState(loc, t), cls = { ok: "ok", d30: "warn", d60: "warn", expired: "bad", missing: "miss", skip: "skip" }[x.s];
+  const what = { ok: "on file", d30: "expires within 30 days", d60: "expires within 60 days", expired: "expired", missing: "missing", skip: "not needed" }[x.s];
+  return `<td class="pm"><button class="pm-c ${cls}" title="${esc(papLocName(loc))} · ${esc(t.name)}: ${what}" aria-label="${esc(papLocName(loc))}, ${esc(t.name)}: ${what}" onclick="papGo('${loc}','${t.code}')"></button></td>`;
+}
+function papGo(loc, type) { papSheet = { kind: "paper", loc, type, edit: null }; go("#/papers/" + loc); }
 function viewPapers(loc) {
   if (!papOK()) return shell("Papers", "", `<div class="alert info">For the office and the owners.</div>`, { back: "#/today" });
   papLoad();
   if (PAP.state !== "ok") return shell("Papers", "permits, lease and rent per place", PAP.state === "fail" ? `<div class="alert bad">Could not load: ${esc(PAP.err)} <button class="btn sm" onclick="papLoad(true)">Try again</button></div>` : `<section class="card mut small">Loading…</section>`);
   if (loc) return viewPaperPlace(loc);
   const locs = papLocs(), sums = locs.map(l => [l, papSummary(l.code), PAP.facts[l.code] || {}]);
-  const tot = sums.reduce((a, [, s]) => ({ missing: a.missing + s.missing, soon: a.soon + s.soon, expired: a.expired + s.expired }), { missing: 0, soon: 0, expired: 0 });
+  const tot = sums.reduce((a, [, s]) => ({ missing: a.missing + s.missing, soon: a.soon + s.soon, expired: a.expired + s.expired, total: a.total + s.total }), { missing: 0, soon: 0, expired: 0, total: 0 });
+  const have = tot.total - tot.missing - tot.expired;
   const rentOK = papRentOK(), rents = locs.filter(l => papRent(l.code).rent_month != null), rentSum = rents.reduce((a, l) => a + +papRent(l.code).rent_month, 0);
   const leases = sums.filter(([, , f]) => f.lease_end && papDays(f.lease_end) <= 90).length;
   const tile = (lab, val, sub, cls = "") => `<div class="card kt"><div class="lab">${lab}</div><div class="val num ${cls}">${val}</div><div class="trend">${sub}</div></div>`;
-  /* what needs doing: expired and due first, by date; then the missing ones per place */
-  const due = [];
+
+  /* coming up: one line per paper and date, the places as coloured tags */
+  const items = [];
   locs.forEach(l => PAP.types.forEach(t => { const x = papState(l.code, t);
-    if (["expired", "d30", "d60"].includes(x.s)) x.rows.filter(p => ["expired", "d30", "d60"].includes(papRowState(p))).forEach(p => due.push([p.expires, l, t, p])); }));
-  locs.forEach(l => { const f = PAP.facts[l.code] || {}; [["Lease ends", f.lease_end], ["Lease renewal", f.renewal_day]].forEach(([lab, d]) => { const n = papDays(d); if (d && n <= 90) due.push([d, l, { name: lab, code: "_fact" }, null]); }); });
-  PAP.assets.filter(a => a.next_check && a.condition !== "gone" && papDays(a.next_check) <= 60).forEach(a => { const l = locs.find(x => x.code === a.location); if (l) due.push([a.next_check, l, { name: a.name + " · " + (a.check_what || "check"), code: "_asset" }, null]); });
-  due.sort((a, b) => a[0].localeCompare(b[0]));
-  const dueRows = due.map(([d, l, t, p]) => { const n = papDays(d);
-    return `<tr onclick="go('#/papers/${l.code}')"><td class="nm">${esc(t.name)}${p && p.label ? ` <small>${esc(p.label)}</small>` : ""}<div class="sub2" style="white-space:normal;max-width:none">${esc(l.name)} · ${papDate(d)}</div></td><td class="h1">${esc(l.name)}</td><td class="h1">${papDate(d)}</td><td class="n">${n < 0 ? chip("bad", `${-n} d ago`) : chip("warn", `in ${n} d`)}</td></tr>`; }).join("");
+    if (["expired", "d30", "d60"].includes(x.s)) x.rows.filter(p => ["expired", "d30", "d60"].includes(papRowState(p))).forEach(p => items.push({ d: p.expires, name: t.name, label: p.label, loc: l.code })); }));
+  locs.forEach(l => { const f = PAP.facts[l.code] || {}; [["Lease ends", f.lease_end], ["Lease renewal", f.renewal_day]].forEach(([lab, d]) => {
+    const n = papDays(d); if (!d || n > 90) return;
+    if (lab === "Lease ends" && PAP.papers.some(p => p.location === l.code && p.type === "lease" && p.expires === d)) return;   /* the lease paper already says it */
+    items.push({ d, name: lab, loc: l.code }); }); });
+  PAP.assets.filter(a => a.next_check && a.condition !== "gone" && papDays(a.next_check) <= 60).forEach(a => { if (locs.some(x => x.code === a.location)) items.push({ d: a.next_check, name: a.name + " · " + (a.check_what || "check"), loc: a.location }); });
+  const groups = {}; items.forEach(i => { const k = i.name + "|" + i.d; (groups[k] = groups[k] || { d: i.d, name: i.name, labels: [], locs: [] }); groups[k].locs.push(i.loc); if (i.label) groups[k].labels.push(i.label); });
+  const G = Object.values(groups).sort((a, b) => a.d.localeCompare(b.d));
+  const over = G.filter(g => papDays(g.d) < 0), soon = G.filter(g => papDays(g.d) >= 0);
+  const gRow = g => { const n = papDays(g.d), one = g.locs.length === 1;
+    return `<tr ${one ? `onclick="go('#/papers/${g.locs[0]}')"` : ""} class="${one ? "" : "nohover"}"><td class="nm" style="white-space:normal">${esc(g.name)}${one && g.labels[0] ? ` <small>${esc(g.labels[0])}</small>` : ""}
+      <div class="ptags">${g.locs.map(c => papTag(c, one)).join("")}</div></td><td class="n h1 mut">${papDate(g.d)}</td><td class="n">${n < 0 ? chip("bad", papAgo(n)) : chip("warn", `in ${n} d`)}</td></tr>`; };
+  const sub = (lab, n, cls) => `<tr class="psub"><td colspan="3"><span class="psub-l ${cls}">${lab}</span> <span class="tiny mut">${n}</span></td></tr>`;
+  const coming = G.length ? `<section class="card"><h2>Coming up</h2><div class="itwrap"><table class="itbl ptbl"><tbody>
+      ${over.length ? sub("Overdue", over.length, "bad") + over.map(gRow).join("") : ""}${soon.length ? sub("Next 60 days", soon.length, "warn") + soon.map(gRow).join("") : ""}</tbody></table></div></section>` : "";
+
+  /* the grid: every paper against every place */
+  const grid = `<section class="card"><h2>Who has what</h2><div class="itwrap"><table class="pmx"><thead><tr><th></th>${locs.map(l => `<th><button class="pm-h" style="--pc:${papCol(l.code)}" onclick="go('#/papers/${l.code}')" title="${esc(l.name)}"><i></i><span>${esc(PAP_SHORT[l.code] || l.code)}</span></button></th>`).join("")}</tr></thead>
+      <tbody>${PAP.types.map(t => `<tr><th scope="row">${esc(t.name)}</th>${locs.map(l => papCell(l.code, t)).join("")}</tr>`).join("")}</tbody></table></div>
+      <div class="pm-key tiny mut"><span><i class="pm-c ok"></i>on file</span><span><i class="pm-c warn"></i>expires within 60 days</span><span><i class="pm-c bad"></i>expired</span><span><i class="pm-c miss"></i>missing</span><span><i class="pm-c skip"></i>not needed</span><span>Tap a dot to open the paper.</span></div></section>`;
+
+  /* places: facts and a bar of what is on file */
+  const bar = s => { const ok = s.total - s.missing - s.expired - s.soon, w = v => (100 * v / (s.total || 1)).toFixed(1) + "%";
+    return `<div class="pbar" title="${ok + s.soon} of ${s.total} on file"><i class="ok" style="width:${w(ok)}"></i><i class="warn" style="width:${w(s.soon)}"></i><i class="bad" style="width:${w(s.expired)}"></i></div><div class="tiny mut num">${ok + s.soon} of ${s.total}${s.expired ? ` · <span class="pbad">${s.expired} expired</span>` : ""}</div>`; };
   const rows = sums.map(([l, s, f]) => `<tr onclick="go('#/papers/${l.code}')" tabindex="0" onkeydown="if(event.key==='Enter')go('#/papers/${l.code}')">
-      <td class="nm">${esc(l.name)}<div class="sub2" style="white-space:normal;max-width:none">${esc(f.building || f.address || "no address yet")}</div></td><td class="h1 mut wrapc">${esc(f.address || "—")}${f.building ? `<div class="tiny">${esc(f.building)}</div>` : ""}</td>
+      <td class="nm"><span class="pname" style="--pc:${papCol(l.code)}"><i></i>${esc(l.name)}</span><div class="sub2" style="white-space:normal;max-width:none">${esc(f.building || "")}</div></td><td class="h1 mut wrapc">${esc(f.address || "—")}</td>
       ${rentOK ? `<td class="n num">${papPeso(papRent(l.code).rent_month)}</td>` : ""}<td class="n num h1">${f.floor_m2 ? fmt(+f.floor_m2) + " m²" : "—"}</td>
-      <td class="n">${s.missing ? chip("bad", s.missing) : chip("ok", 0)}</td><td class="n">${s.expired ? chip("bad", s.expired) : ""}${s.soon ? chip("warn", s.soon) : ""}${!s.expired && !s.soon ? `<span class="tiny mut">—</span>` : ""}</td>
-      <td class="n h1">${s.next ? papDate(s.next) : "—"}</td><td class="n mut h7" style="width:24px">›</td></tr>`).join("");
+      <td class="pbarc">${bar(s)}</td><td class="n h1">${f.lease_end ? papDate(f.lease_end) : "—"}</td><td class="n mut h7" style="width:24px">›</td></tr>`).join("");
   return shell("Papers", "permits, lease and rent per place", `
-    <div class="grid2">${tile("Missing", tot.missing, `papers in ${sums.filter(([, s]) => s.missing).length} places`, tot.missing ? "band-bad" : "")}
-      ${tile("Expiring", tot.soon + tot.expired, tot.expired ? `${tot.expired} already expired` : "within 60 days", tot.expired ? "band-bad" : "")}
+    <div class="grid2">${tile("On file", `${have}<span class="kt-of"> / ${tot.total}</span>`, `${tot.missing} still missing`)}
+      ${tile("Overdue", over.length, soon.length ? `${soon.length} more due within 60 days` : "nothing due within 60 days", over.length ? "band-bad" : "")}
       ${rentOK ? tile("Rent per month", peso(rentSum), `${rents.length} of ${locs.length} places known`) : tile("Leases", leases, "ending within 90 days")}
       ${tile("Places", locs.length, `${new Set(sums.map(([, , f]) => f.building).filter(Boolean)).size} shared buildings`)}</div>
-    ${dueRows ? `<section class="card"><h2>Coming up</h2><div class="itwrap"><table class="itbl"><thead><tr><th>Paper</th><th class="h1">Place</th><th class="h1">Date</th><th class="n">When</th></tr></thead><tbody>${dueRows}</tbody></table></div></section>` : ""}
-    <section class="card"><h2>Places</h2><div class="itwrap"><table class="itbl"><thead><tr><th>Place</th><th class="h1">Address</th>${rentOK ? `<th class="n">Rent / month</th>` : ""}<th class="n h1">Area</th><th class="n">Missing</th><th class="n">Expiring</th><th class="n h1">Next date</th><th class="h7"></th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${coming}
+    ${grid}
+    <section class="card"><h2>Places</h2><div class="itwrap"><table class="itbl"><thead><tr><th>Place</th><th class="h1">Address</th>${rentOK ? `<th class="n">Rent / month</th>` : ""}<th class="n h1">Area</th><th>Papers on file</th><th class="n h1">Lease ends</th><th class="h7"></th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="tiny mut" style="margin-top:8px">Rent from the books where the lease is not in yet. Open a place to upload papers and fill in its facts.</div></section>`);
 }
 
@@ -115,7 +150,7 @@ function viewPaperPlace(loc) {
     return `<tr onclick="papOpen('${loc}','${t.code}')" tabindex="0" onkeydown="if(event.key==='Enter')papOpen('${loc}','${t.code}')" class="${x.s === "skip" ? "mut" : ""}">
       <td class="nm">${esc(t.name)}<div class="sub2" style="white-space:normal;max-width:none">${esc(det || t.sub || "")}</div></td><td class="h1 mut wrapc">${esc(t.sub || "")}</td>
       <td>${papChip(x.s)}</td><td class="n">${x.next ? papDate(x.next) : "—"}</td><td class="n mut" style="width:24px">›</td></tr>`; }).join("");
-  return shell(esc(l.name), `${s.total - s.missing - s.expired} of ${s.total} papers in${s.soon ? ` · ${s.soon} expiring` : ""}`, `
+  return shell(`<span class="pname big" style="--pc:${papCol(loc)}"><i></i>${esc(l.name)}</span>`, `${s.total - s.missing - s.expired} of ${s.total} papers in${s.soon ? ` · ${s.soon} expiring` : ""}`, `
     <section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Place</h2><button class="btn sm" onclick="papFacts('${loc}')">Edit</button></div><div class="itwrap" style="margin-top:8px">${facts}</div></section>
     <section class="card"><h2>Checklist</h2><div class="itwrap"><table class="itbl"><thead><tr><th>Paper</th><th class="h1">What it is</th><th>Status</th><th class="n">Expires</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>
     ${papAssetsHTML(loc)}

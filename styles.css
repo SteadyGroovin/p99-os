@@ -490,3 +490,42 @@ svg.chart.trend .hit{fill:transparent; cursor:pointer; touch-action:pan-y}
 .alert.info{background:var(--surf2); color:var(--ink2); border-color:var(--line); border-left:3px solid var(--line2)}
 @media (max-width:699px){ .qa-row{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); row-gap:12px; overflow:visible} .qa-row button{width:auto} }
 @media (max-width:699px){ .rsteps{display:none} }   /* v0.29: the step strip cost a screen row on a phone; "Needed: …" under Save says the same */
+
+/* v0.41.0 Papers overview (papers-v2.js): place colours, grouped "Coming up", the who-has-what grid, the on-file bar */
+.pname{display:inline-flex; align-items:center; gap:8px}
+.pname i{width:10px; height:10px; border-radius:50%; background:var(--pc); flex:none}
+.pname.big i{width:12px; height:12px}
+.ptags{display:flex; flex-wrap:wrap; gap:6px; margin-top:6px}
+.ptag{display:inline-flex; align-items:center; gap:6px; padding:2px 9px 2px 7px; border-radius:999px; font:inherit; font-size:12px; line-height:18px; font-weight:500;
+  color:var(--ink); background:color-mix(in srgb, var(--pc) 12%, transparent); border:1px solid color-mix(in srgb, var(--pc) 35%, transparent); cursor:pointer}
+.ptag i{width:8px; height:8px; border-radius:50%; background:var(--pc)}
+.ptag:hover{background:color-mix(in srgb, var(--pc) 22%, transparent)}
+.ptbl tr.nohover:hover td{background:none; cursor:default}
+.ptbl tr.psub td{background:none; padding-top:14px; padding-bottom:4px; border-bottom:0; cursor:default}
+.psub-l{font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase}
+.psub-l.bad{color:var(--r700)} .psub-l.warn{color:var(--y700)}
+:root[data-theme="dark"] .psub-l.bad{color:var(--r300)} :root[data-theme="dark"] .psub-l.warn{color:var(--amber)}
+.kt-of{font-size:16px; font-weight:500; color:var(--mut)}
+/* the grid */
+.pmx{border-collapse:collapse; width:100%; min-width:560px}
+.pmx th, .pmx td{padding:0; border-bottom:1px solid var(--line)}
+.pmx thead th{border-bottom:1px solid var(--line2); padding:0 2px 8px; vertical-align:bottom}
+.pmx tbody th{text-align:left; font-weight:500; font-size:13px; line-height:18px; padding:7px 12px 7px 0; white-space:nowrap; color:var(--ink2)}
+.pmx tbody tr:last-child th, .pmx tbody tr:last-child td{border-bottom:0}
+.pm-h{display:flex; flex-direction:column; align-items:center; gap:5px; width:100%; background:none; border:0; padding:0; font:inherit; font-size:11px; line-height:14px; font-weight:600; color:var(--ink2); cursor:pointer}
+.pm-h i{width:100%; max-width:44px; height:5px; border-radius:3px; background:var(--pc)}
+.pm{text-align:center}
+.pm-c{display:inline-block; width:14px; height:14px; border-radius:50%; border:0; padding:0; vertical-align:middle; cursor:pointer}
+button.pm-c{margin:6px 0}
+.pm-c.ok{background:var(--mint)} .pm-c.warn{background:var(--amber)} .pm-c.bad{background:var(--hot)}
+.pm-c.miss{background:transparent; box-shadow:inset 0 0 0 1.5px var(--n400)}
+.pm-c.skip{width:10px; height:2px; border-radius:1px; background:var(--line2)}
+button.pm-c:hover{transform:scale(1.25)}
+.pm-key{display:flex; flex-wrap:wrap; gap:6px 16px; margin-top:10px}
+.pm-key span{display:inline-flex; align-items:center; gap:6px}
+.pm-key .pm-c{cursor:default}
+/* the on-file bar */
+.pbarc{min-width:120px}
+.pbar{display:flex; height:6px; border-radius:3px; overflow:hidden; background:var(--surf2); box-shadow:inset 0 0 0 1px var(--line); margin:4px 0 4px}
+.pbar i{display:block; height:100%} .pbar i.ok{background:var(--mint)} .pbar i.warn{background:var(--amber)} .pbar i.bad{background:var(--hot)}
+.pbad{color:var(--r700); font-weight:500} :root[data-theme="dark"] .pbad{color:var(--r300)}
