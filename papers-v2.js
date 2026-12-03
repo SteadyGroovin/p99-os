@@ -27,7 +27,7 @@ async function papLoad(force) {
     }
     PAP.state = "ok";
   } catch (x) { PAP.state = "fail"; PAP.err = x.message || String(x); }
-  if (/^#\/papers/.test(location.hash)) render();
+  if (/^#\/(papers|companies)/.test(location.hash)) render();   /* v0.43: Companies lists the registration papers too */
 }
 
 /* ---------- status ---------- */
@@ -45,6 +45,18 @@ function papRowState(p) {   /* one uploaded paper */
   return n < 0 ? "expired" : n <= 30 ? "d30" : n <= 60 ? "d60" : "ok";
 }
 const PAP_RANK = { expired: 0, missing: 1, d30: 2, d60: 3, ok: 4, skip: 5 };
+/* v0.43 (migration 069; Stefan, 3 Dec: "the water test is part of the sanitary permit … the fire extinguishers another part of the fire safety.
+   The signage permit, pest control, LPG check, and electrical check are more like internal, good-to-have"): a paper can be part of another
+   (paper_type.parent, shown under it) and our own checks (grp 'internal') are shown apart and never count as missing. */
+const papReq = t => t.grp !== "internal";
+function papTypes() {   /* the checklist in order: each required paper with its parts under it, then the internal checks */
+  const by = (a, b) => (a.sort || 0) - (b.sort || 0), out = [];
+  const kids = c => PAP.types.filter(t => t.parent === c).sort(by);
+  PAP.types.filter(t => papReq(t) && !(t.parent && PAP.types.some(x => x.code === t.parent))).sort(by).forEach(t => { out.push(t); kids(t.code).forEach(k => out.push(k)); });
+  PAP.types.filter(t => !papReq(t) && !out.includes(t)).sort(by).forEach(t => out.push(t));
+  return out;
+}
+const papParentName = t => t.parent ? ((PAP.types.find(x => x.code === t.parent) || {}).name || t.parent) : "";
 function papState(loc, t) {   /* one line of a place's checklist */
   const rows = PAP.papers.filter(p => p.location === loc && p.type === t.code);
   if (rows.some(p => p.not_needed)) return { s: "skip", rows: [] };
@@ -58,7 +70,7 @@ function papState(loc, t) {   /* one line of a place's checklist */
 const papChip = s => ({ expired: chip("bad", "Expired"), missing: chip("bad", "Missing"), d30: chip("warn", "Within 30 days"), d60: chip("warn", "Within 60 days"), ok: chip("ok", "Uploaded"), skip: `<span class="tiny mut">Not needed</span>` })[s];
 function papSummary(loc) {
   const out = { missing: 0, soon: 0, expired: 0, total: 0, next: null };
-  PAP.types.forEach(t => { const x = papState(loc, t); if (x.s === "skip") return; out.total++;
+  PAP.types.filter(papReq).forEach(t => { const x = papState(loc, t); if (x.s === "skip") return; out.total++;
     if (x.s === "missing") out.missing++; else if (x.s === "expired") out.expired++; else if (x.s === "d30" || x.s === "d60") out.soon++;
     if (x.next && (!out.next || x.next < out.next)) out.next = x.next; });
   const f = PAP.facts[loc] || {}; [f.lease_end, f.renewal_day].filter(Boolean).forEach(d => { if (!out.next || d < out.next) out.next = d; });
@@ -78,8 +90,9 @@ const papCol = c => PAP_COL[c] || "var(--n400)";
 const papTag = (c, full) => `<button class="ptag" style="--pc:${papCol(c)}" onclick="event.stopPropagation();go('#/papers/${c}')"><i></i>${esc(full ? papLocName(c) : PAP_SHORT[c] || c)}</button>`;
 const papAgo = n => n < -60 ? `${Math.round(-n / 30.4)} mo ago` : `${-n} d ago`;
 function papCell(loc, t) {   /* one dot of the grid */
-  const x = papState(loc, t), cls = { ok: "ok", d30: "warn", d60: "warn", expired: "bad", missing: "miss", skip: "skip" }[x.s];
-  const what = { ok: "on file", d30: "expires within 30 days", d60: "expires within 60 days", expired: "expired", missing: "missing", skip: "not needed" }[x.s];
+  const x = papState(loc, t), opt = !papReq(t) && x.s === "missing";
+  const cls = opt ? "opt" : { ok: "ok", d30: "warn", d60: "warn", expired: "bad", missing: "miss", skip: "skip" }[x.s];
+  const what = opt ? "not done (internal check)" : { ok: "on file", d30: "expires within 30 days", d60: "expires within 60 days", expired: "expired", missing: "missing", skip: "not needed" }[x.s];
   return `<td class="pm"><button class="pm-c ${cls}" title="${esc(papLocName(loc))} · ${esc(t.name)}: ${what}" aria-label="${esc(papLocName(loc))}, ${esc(t.name)}: ${what}" onclick="papGo('${loc}','${t.code}')"></button></td>`;
 }
 function papGo(loc, type) { papSheet = { kind: "paper", loc, type, edit: null }; go("#/papers/" + loc); }
@@ -116,8 +129,8 @@ function viewPapers(loc) {
 
   /* the grid: every paper against every place */
   const grid = `<section class="card"><h2>Who has what</h2><div class="itwrap"><table class="pmx"><thead><tr><th></th>${locs.map(l => `<th><button class="pm-h" style="--pc:${papCol(l.code)}" onclick="go('#/papers/${l.code}')" title="${esc(l.name)}"><i></i><span>${esc(PAP_SHORT[l.code] || l.code)}</span></button></th>`).join("")}</tr></thead>
-      <tbody>${PAP.types.map(t => `<tr><th scope="row">${esc(t.name)}</th>${locs.map(l => papCell(l.code, t)).join("")}</tr>`).join("")}</tbody></table></div>
-      <div class="pm-key tiny mut"><span><i class="pm-c ok"></i>on file</span><span><i class="pm-c warn"></i>expires within 60 days</span><span><i class="pm-c bad"></i>expired</span><span><i class="pm-c miss"></i>missing</span><span><i class="pm-c skip"></i>not needed</span><span>Tap a dot to open the paper.</span></div></section>`;
+      <tbody>${papTypes().map((t, i, all) => `${!papReq(t) && (i === 0 || papReq(all[i - 1])) ? `<tr class="p-grp"><th colspan="${locs.length + 1}">Internal checks · good to have</th></tr>` : ""}<tr><th scope="row" class="${t.parent ? "p-child" : ""}" title="${t.parent ? "part of " + esc(papParentName(t)) : ""}">${t.parent ? `<span class="p-child-l">↳</span>` : ""}${esc(t.name)}</th>${locs.map(l => papCell(l.code, t)).join("")}</tr>`).join("")}</tbody></table></div>
+      <div class="pm-key tiny mut"><span><i class="pm-c ok"></i>on file</span><span><i class="pm-c warn"></i>expires within 60 days</span><span><i class="pm-c bad"></i>expired</span><span><i class="pm-c miss"></i>missing</span><span><i class="pm-c opt"></i>internal check not done</span><span><i class="pm-c skip"></i>not needed</span><span>Tap a dot to open the paper.</span></div></section>`;
 
   /* places: facts and a bar of what is on file */
   const bar = s => { const ok = s.total - s.missing - s.expired - s.soon, w = v => (100 * v / (s.total || 1)).toFixed(1) + "%";
@@ -132,6 +145,7 @@ function viewPapers(loc) {
       ${rentOK ? tile("Rent per month", peso(rentSum), `${rents.length} of ${locs.length} places known`) : tile("Leases", leases, "ending within 90 days")}
       ${tile("Places", locs.length, `${new Set(sums.map(([, , f]) => f.building).filter(Boolean)).size} shared buildings`)}</div>
     ${coming}
+    ${typeof cmpPapersCard === "function" ? cmpPapersCard() : ""}
     ${grid}
     <section class="card"><h2>Places</h2><div class="itwrap"><table class="itbl"><thead><tr><th>Place</th><th class="h1">Address</th>${rentOK ? `<th class="n">Rent / month</th>` : ""}<th class="n h1">Area</th><th>Papers on file</th><th class="n h1">Lease ends</th><th class="h7"></th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="tiny mut" style="margin-top:8px">Rent from the books where the lease is not in yet. Open a place to upload papers and fill in its facts.</div></section>`);
@@ -148,12 +162,13 @@ function viewPaperPlace(loc) {
     ${fact("Address", esc(f.address || "—"))}${f.building ? fact("Building", esc(f.building) + papMates(loc)) : ""}${PAP_PART[loc] ? fact("Also", PAP_PART[loc].map(papLocName).map(esc).join(", ")) : ""}${fact("Floor area", f.floor_m2 ? fmt(+f.floor_m2) + " m²" : "—")}${fact("Landlord", esc(f.landlord || "—"))}
     ${papRentOK() ? fact("Rent / month", `<b class="num">${papPeso(papRent(loc).rent_month)}</b>${papRent(loc).rent_note ? `<div class="tiny mut" style="white-space:normal">${esc(papRent(loc).rent_note)}</div>` : ""}`) + fact("Deposit", `<span class="num">${papPeso(papRent(loc).deposit)}</span>`) : ""}
     ${fact("Lease", f.lease_start || f.lease_end ? `${papDate(f.lease_start) || "?"} – ${papDate(f.lease_end) || "?"}${leaseN != null && leaseN <= 90 ? " " + (leaseN < 0 ? chip("bad", "ended") : chip("warn", `ends in ${leaseN} d`)) : ""}` : "—")}
-    ${fact("Renewal", f.renewal_day ? papDate(f.renewal_day) : "—")}${f.note ? fact("Note", esc(f.note)) : ""}</tbody></table>`;
-  const rows = PAP.types.map(t => { const x = papState(loc, t);
+    ${fact("Renewal", f.renewal_day ? papDate(f.renewal_day) : "—")}${typeof cmpPlaceFact === "function" ? cmpPlaceFact(loc) : ""}${f.note ? fact("Note", esc(f.note)) : ""}</tbody></table>`;
+  const rows = papTypes().map((t, i, all) => { const x = papState(loc, t), opt = !papReq(t) && x.s === "missing";
+    const head = !papReq(t) && (i === 0 || papReq(all[i - 1])) ? `<tr class="p-grp"><td colspan="5">Internal checks · good to have, not required by law</td></tr>` : "";
     const det = t.many ? (x.rows.length ? `${x.rows.length} on file` : "") : x.rows[0] ? [x.rows[0].label, x.rows[0].file_name ? "file uploaded" : "no file yet"].filter(Boolean).join(" · ") : "";
-    return `<tr onclick="papOpen('${loc}','${t.code}')" tabindex="0" onkeydown="if(event.key==='Enter')papOpen('${loc}','${t.code}')" class="${x.s === "skip" ? "mut" : ""}">
-      <td class="nm">${esc(t.name)}<div class="sub2" style="white-space:normal;max-width:none">${esc(det || t.sub || "")}</div></td><td class="h1 mut wrapc">${esc(t.sub || "")}</td>
-      <td>${papChip(x.s)}</td><td class="n">${x.next ? papDate(x.next) : "—"}</td><td class="n mut" style="width:24px">›</td></tr>`; }).join("");
+    return `${head}<tr onclick="papOpen('${loc}','${t.code}')" tabindex="0" onkeydown="if(event.key==='Enter')papOpen('${loc}','${t.code}')" class="${x.s === "skip" ? "mut" : ""}">
+      <td class="nm ${t.parent ? "p-child" : ""}">${t.parent ? `<span class="p-child-l">↳</span>` : ""}${esc(t.name)}<div class="sub2" style="white-space:normal;max-width:none">${esc(det || t.sub || "")}</div></td><td class="h1 mut wrapc">${esc(t.sub || "")}</td>
+      <td>${opt ? `<span class="tiny mut">Not done</span>` : papChip(x.s)}</td><td class="n">${x.next ? papDate(x.next) : "—"}</td><td class="n mut" style="width:24px">›</td></tr>`; }).join("");
   return shell(`<span class="pname big" style="--pc:${papCol(loc)}"><i></i>${esc(l.name)}</span>`, `${s.total - s.missing - s.expired} of ${s.total} papers in${s.soon ? ` · ${s.soon} expiring` : ""}`, `
     <section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Place</h2><button class="btn sm" onclick="papFacts('${loc}')">Edit</button></div><div class="itwrap" style="margin-top:8px">${facts}</div></section>
     <section class="card"><h2>Checklist</h2><div class="itwrap"><table class="itbl"><thead><tr><th>Paper</th><th class="h1">What it is</th><th>Status</th><th class="n">Expires</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>

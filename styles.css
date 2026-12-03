@@ -590,3 +590,20 @@ button.cn-tl:hover{background:var(--surf2)}
 .cn-mini .cn-c{width:18px; height:18px; font-size:10px}
 @media (max-width:640px){ .cn-lab{width:auto} .itbl.cn-tbl tr{display:grid; grid-template-columns:1fr auto} .cn-tbl td.cn-lab{grid-column:1 / -1; border-bottom:0; padding-bottom:0} .cn-mini{grid-template-columns:auto 1fr} }
 @media (max-width:700px){ .cn-axis b:nth-child(even){display:none} .cn-tl{grid-template-columns:72px minmax(200px,1fr) 96px; min-width:440px} }
+/* v0.43 Companies (companies-v2.js) */
+.cm-h{font-size:13px; font-weight:600; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; margin:18px 4px 8px}
+.cm-grid{display:grid; grid-template-columns:1fr; gap:12px}
+@media (min-width:700px){ .cm-grid{grid-template-columns:repeat(auto-fill, minmax(300px, 1fr))} }
+.cm-card{display:block; width:100%; text-align:left; font:inherit; color:inherit; border:1px solid var(--line); margin:0}
+.cm-top{display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:4px}
+.cm-flags{margin:0; padding-left:18px; display:grid; gap:6px}
+.cm-flags li{font-size:14px; line-height:1.4}
+.cm-pct{display:inline-block; vertical-align:middle; width:calc(100% - 44px); height:8px; border-radius:4px; background:var(--surf2); overflow:hidden; margin-right:6px}
+.cm-pct i{display:block; height:100%; background:var(--n400, #888)}
+.cm-co{margin-top:2px}
+.cm-later{margin-top:10px} .cm-later summary{cursor:pointer; padding:6px 2px}
+/* v0.43 Papers: a paper that is part of another (water test → sanitary, extinguishers → fire safety), and internal checks */
+.pmx th.p-child, .itbl td.p-child{padding-left:22px}
+.p-child-l{color:var(--mut); margin-right:4px}
+.pmx tr.p-grp th, .itbl tr.p-grp td{padding-top:14px; font-size:12px; font-weight:600; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; background:none; border-bottom:0; cursor:default}
+.pm-c.opt{background:transparent; box-shadow:inset 0 0 0 1.5px var(--line2); }
