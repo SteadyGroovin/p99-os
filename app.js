@@ -56,7 +56,7 @@ const tabsFor = () => TABS[role() === "crew" ? "crew" : role() === "lead" ? "lea
 const SIDEBAR = [["today", "Today", "home", "#/today"], ["walk", "Morning run", "sun", "#/walk"], ["sales", "Sales", "cash", "#/sales"], ["stock", "Stock", "grid", "#/stock"], ["clean", "Clean", "check", "#/clean"], ["report", "Report", "alert", "#/report"], ["tasks", "Tasks", "list", "#/tasks"], ["finance", "Finance", "finance", "#/finance"], ["more", "More", "dots", "#/more"]];
 const sidebarFor = () => role() === "master" ? SIDEBAR : role() === "admin" ? SIDEBAR.filter(t => t[0] !== "finance") : tabsFor();   /* walk, lead and crew keep their short bars */
 function tabOf(route, ids = tabsFor().map(t => t[0])) { const seg = route.split("/")[1] || "today";
-  const map = { count: "stock", item: "stock", items: "stock", receive: "stock", receipts: "stock", variance: "stock", minimums: "stock", overview: "finance", transfers: "stock", transfer: "stock", order: "stock", approve: "more", bills: "finance", money: "finance", sizes: "stock", suppliers: "more", supplier: "more", stores: "more", task: "tasks", tasks: "more", cash: "more", walk: "more", report: "more", tickets: "more" };
+  const map = { count: "stock", item: "stock", items: "stock", receive: "stock", receipts: "stock", variance: "stock", minimums: "stock", overview: "finance", pl: "finance", transfers: "stock", transfer: "stock", order: "stock", approve: "more", bills: "finance", money: "finance", sizes: "stock", suppliers: "more", supplier: "more", stores: "more", task: "tasks", tasks: "more", cash: "more", walk: "more", report: "more", tickets: "more" };
   if (seg === "finance") return role() === "master" ? "finance" : "more";
   if (seg === "tickets" && ids.includes("report")) return "report";
   if (ids.includes(seg)) return seg; const m = map[seg]; if (m && ids.includes(m)) return m; return "more"; }
@@ -453,7 +453,8 @@ function render() {
     case "supplier": html = viewSupplier(seg[1]); break;
     case "stores": html = viewStores(); break;
     case "transfer": html = seg[1] === "new" ? viewTransferNew() : viewTransfer(seg[1]); break;
-    case "finance": html = viewFinance(seg[1], seg[2]); break;
+    case "finance": html = !seg[1] && typeof plHas === "function" && plHas(curStore()) ? viewPL(curStore()) : viewFinance(seg[1], seg[2]); break;   /* v0.44: a store whose books are loaded by month and line (O KOKO) opens that P&L (pl-v2.js) */
+    case "pl": html = viewPL(seg[1], seg[2]); break;         /* v0.44: P&L by month and line (pl-v2.js, migration 070) */
     case "more": html = viewMore(); break;
     case "modules": html = viewModules(); break;            /* v0.17: More = every module in groups, Customize the bar */
     case "settings": html = viewSettings(); break;          /* v0.16: Settings behind the name badge */

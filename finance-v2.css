@@ -79,3 +79,18 @@ table.fpl .fchip{margin-top:4px}
 /* dark: styles.css's ":root[data-theme=dark] .chip" outranks .chip.ok etc., so status chips lost their colour; restore them for Finance */
 :root[data-theme="dark"] .chip.fst.ok{background:var(--ok-bg); color:var(--ok)} :root[data-theme="dark"] .chip.fst.warn{background:var(--warn-bg); color:var(--warn)}
 :root[data-theme="dark"] .chip.fst.bad{background:var(--bad-bg); color:var(--bad)} :root[data-theme="dark"] .chip.fst.info{background:var(--info-bg); color:var(--info)}
+
+/* ---------- P&L by month and line (pl-v2.js, v0.44.0) ---------- */
+.plnav{min-width:0}
+.plneg{color:var(--bad)}
+:root:not([data-theme="dark"]) .plneg{color:var(--r700)}
+.plres{font-weight:600; font-size:15px; white-space:nowrap; margin-left:8px}
+.plbar{position:relative; height:6px; margin-top:6px; border-radius:3px; background:var(--surf2); box-shadow:inset 0 0 0 1px var(--line)}
+.plbar::after{content:""; position:absolute; left:50%; top:-2px; bottom:-2px; width:1px; background:var(--line2)}
+.plbar i{position:absolute; top:0; bottom:0; border-radius:3px}
+.plbar i.pos{background:var(--mint)} .plbar i.neg{background:var(--hot)}
+table.plwide{min-width:980px}
+table.plwide td:first-child, table.plwide th:first-child{position:sticky; left:0; z-index:1; background:var(--surf); min-width:170px; max-width:220px}
+table.plwide tr.fhd td:first-child{background:var(--surf2)}
+table.plwide thead th:first-child{background:var(--n50)} :root[data-theme="dark"] table.plwide thead th:first-child{background:var(--n800)}
+table.plwide th a{color:inherit; text-decoration:underline; text-underline-offset:3px}

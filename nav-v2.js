@@ -60,7 +60,7 @@ function canOpen(s0) {
   if (s0 === "contracts") return m || (adm && !fin);   /* v0.42 (migration 067): the lease terms carry rent, so the same people as site_rent (master, admin) */   /* the office (admin, finance) and the owners */
   if (r === "lead") return ["", "today", "tasks", "task", "stock", "count", "receive", "receipts", "items", "item", "order", "minimums", "sizes", "suppliers", "supplier", "more", "settings", "who", "password", "modules"].includes(s0);
   if (s0 === "minimums") return m;   /* v0.36 (migration 061): the lead, the admin officer and the owners set "order below" / "fill up to" */
-  if (["sales", "finance", "approve", "users", "rules"].includes(s0)) return m;
+  if (["sales", "finance", "pl", "approve", "users", "rules"].includes(s0)) return m;   /* v0.44 (migration 070): pl = the P&L by month and line, masters only like finance */
   if (s0 === "books") return m || (adm && !fin);                 /* month close and opening balances: not Finance (Stefan, 2026-11-08) */
   if (["bills", "money", "stores", "accounts"].includes(s0)) return m || adm;
   if (s0 === "purchases") return m || adm || r === "lead";
