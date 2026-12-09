@@ -237,11 +237,11 @@ function rcSave() { const total = rc.total !== "" && rc.total != null ? parseFlo
   const here = typeof skStore === "function" ? skStore() : "P99", loc = rc.location && rc.location !== here ? rc.location : null, day = rc.day || today();   /* v0.29: the store's own code means "here"; the office may date a receipt */
   if (rc.edit) { const r = S.receipts.find(x => x.id === rc.edit);   /* v0.29: the office adds the items to a photo-only delivery (same id, the server replaces the lines) */
     if (r) Object.assign(r, { day, supplier: rc.supplier, total, amount: rc.pay_mode === "paid_now" ? total : null, pay_mode: rc.pay_mode || null, pay_source: rc.pay_mode === "paid_now" ? rc.pay_source || "store_fund" : null, invoice: (rc.invoice || "").trim() || null, location: loc, synced: false,
-      lines: rc.lines.map(l => ({ item: l.item, qty: l.qty, text: l.text, price: l.price, size: l.size > 0 ? l.size : null, exp: l.exp || null })) });
+      lines: rc.lines.map(l => ylRcLine(l, rc.kind)) });
     rc = null; save(); toast(r ? "Items added." : "That receipt is gone — reload."); go("#/receive"); return; }
   const photoOnly = !rc.lines.length;
   S.receipts.push({ id: "r-" + Date.now(), day, kind: rc.kind, supplier: rc.supplier, by: S.me, photo: rc.photo, amount: rc.pay_mode === "paid_now" ? total : null, total, pay_mode: rc.pay_mode || null, pay_source: rc.pay_mode === "paid_now" ? rc.pay_source || "store_fund" : null, invoice: (rc.invoice || "").trim() || null, po: rc.po || null,
-    location: loc, synced: false, lines: rc.lines.map(l => ({ item: l.item, qty: l.qty, text: l.text, price: l.price, size: l.size > 0 ? l.size : null, exp: l.exp || null })) });   /* v0.29: the expiry typed at Receive was dropped here since v0.24 */
+    location: loc, synced: false, lines: rc.lines.map(l => ylRcLine(l, rc.kind)) });   /* v0.29: the expiry typed at Receive was dropped here since v0.24 */
   rc.lines.forEach(l => { const it = Store.item(l.item); if (it && it.sizeUnknown && l.size > 0) { it.per = l.size; it.sizeUnknown = false; } });   /* v0.13 */
   if (rc.po) { const o = (S.orders || []).find(x => x.id === rc.po); if (o) o.status = "received"; }
   const toHO = role() === "walk" && (!financeLogin() || rc.location === "STO");   /* v0.18: Finance receives anywhere; storage-room deliveries go on to the transfers (v0.40: Head Office moved into D'Mall Storage, migration 065) */
@@ -427,7 +427,8 @@ function render() {
   if (seg[0] === "who") html = viewWho();
   else switch (seg[0]) {
     case "sales": html = viewSales(); break;
-    case "count": html = seg[1] === "summary" ? viewCountSummary() : seg[1] ? viewCountPlace(seg[1]) : viewCount(); break;
+    case "count": html = seg[1] === "summary" ? viewCountSummary() : seg[1] === "sheet" ? viewCountSheet(null) : seg[1] ? (ckMode === "sheet" ? viewCountSheet(seg[1]) : viewCountPlace(seg[1])) : viewCount(); break;   /* v0.45: the count sheet (Hannah, 9 Dec) */
+    case "yield": html = viewYield(); break;   /* v0.45 (migration 071): fruit and veg yield */
     case "stock": html = viewStock(); break;
     case "stock-all": html = viewStockAll(); break;   /* v0.20.0: every store per item code (group-v2.js) */
     case "receipts": html = viewReceipts(); break;

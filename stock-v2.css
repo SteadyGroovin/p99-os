@@ -186,3 +186,22 @@
   .itbar .itflt .in{flex:1 1 0}
   .itbar .ittop .btn{order:2}
 }
+/* v0.45 (2026-12-09): the count sheet, like the paper form, and the Yield screen */
+.cksticky{position:sticky; top:0; z-index:5; background:var(--bg); padding:6px 0 8px; display:grid; gap:6px}
+.ckjump{display:flex; gap:6px; overflow-x:auto; padding-bottom:2px} .ckjump .chip{border:0; cursor:pointer; white-space:nowrap; min-height:34px}
+.ckhead{display:flex; justify-content:space-between; align-items:baseline; margin:18px 0 8px; scroll-margin-top:110px}
+.ckrow{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; align-items:center; padding:8px 10px 8px 14px; background:var(--surf); border:1px solid var(--line); border-radius:var(--r-card)}
+.ckrow.done{background:var(--surf2)} .ckrow.skipped .name{color:var(--mut); text-decoration:line-through} .ckrow.bad{border-color:var(--bad, #d33)}
+.ckrow .name{font-size:16px; line-height:22px; font-weight:600} .ckrow .meta{font-size:13px; line-height:18px; color:var(--mut)}
+.ckskip{border:0; background:transparent; color:var(--mut); text-decoration:underline; padding:4px 2px; font:inherit; cursor:pointer}
+.ckf{display:flex; gap:6px; align-items:flex-start; flex-wrap:wrap; justify-content:flex-end}
+.ckbox{display:grid; justify-items:center; gap:2px} .ckbox span{font-size:11px; line-height:14px; color:var(--mut); max-width:96px; text-align:center}
+.ckin{width:96px; min-height:44px; font-size:20px; text-align:right; padding:6px 10px}
+.ckplus{min-width:44px; min-height:44px; font-size:22px; font-weight:600; padding:0}
+.cktot{grid-column:1/-1; text-align:right; color:var(--ink2)} .cktot:empty{display:none}
+@media (max-width:520px){ .ckrow{grid-template-columns:1fr} .ckf{justify-content:flex-start} .ckin{width:84px} }
+.ylw{display:grid; grid-template-columns:1fr 1fr; gap:10px} @media (max-width:520px){ .ylw{grid-template-columns:1fr} }
+.ylrow summary{display:flex; align-items:center; gap:10px; cursor:pointer; list-style:none} .ylrow summary::-webkit-details-marker{display:none}
+.ylrow summary .main{flex:1; min-width:0} .ylrow .name{font-weight:600} .ylrow .meta{font-size:13px; color:var(--mut)} .ylv{font-size:20px}
+.ylrow table{margin-top:10px}
+.ylhow{margin:0 0 8px; padding-left:20px; display:grid; gap:6px; line-height:22px}

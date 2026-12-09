@@ -137,7 +137,7 @@ function viewStock() {
     : `<div class="mut small">${counted.length ? "Every counted item is at or above par, with more than four days of sales in stock." : "Nothing counted yet — the first closing count fills this list."}</div>`;
   const notC = Ls.length - counted.length;
   const notCnote = notC ? `<div class="alert warn">○ ${notC} of ${Ls.length} items have never been counted, so Order soon cannot see them. <a href="javascript:void(0)" onclick="skItemFlt='none';go('#/items')">Show them ›</a></div>` : "";
-  const links = `<div class="skact lite">${[[`All items · ${ITEMS.length}`, "skItemFlt='';go('#/items')"], notC ? [`Not counted · ${notC}`, "skItemFlt='none';go('#/items')"] : null, ["All stores", "go('#/stock-all')"], ["Take from storage", "trStart('receive','STO',myLoc() === 'HO' ? 'P99' : myLoc())"], ["Variance", "go('#/variance')"], [`Deliveries log · ${S.receipts.length}`, "go('#/receipts')"]].filter(Boolean).map(([n, h]) => `<button class="btn" onclick="${h}">${n} ›</button>`).join("")}</div>`;
+  const links = `<div class="skact lite">${[[`All items · ${ITEMS.length}`, "skItemFlt='';go('#/items')"], notC ? [`Not counted · ${notC}`, "skItemFlt='none';go('#/items')"] : null, ["All stores", "go('#/stock-all')"], ["Take from storage", "trStart('receive','STO',myLoc() === 'HO' ? 'P99' : myLoc())"], ["Variance", "go('#/variance')"], ["Yield", "go('#/yield')"], [`Deliveries log · ${S.receipts.length}`, "go('#/receipts')"]].filter(Boolean).map(([n, h]) => `<button class="btn" onclick="${h}">${n} ›</button>`).join("")}</div>`;
   const how = `<div class="tiny mut">Stock now = last count + received since − sold since (UTAK, only items sold 1:1 such as drinks; food items show the last count until recipes are weighed). Days left = stock ÷ average sold per day over the last 4 weeks to ${esc(dayName(LAST_DAY))}. <b>seed</b> = the 14 Oct placeholder count, not real.</div>`;
   return shell("Stock", `${esc(skStoreName())} · sales to ${dayName(LAST_DAY)}`, actions + tiles + notCnote + `<section class="card" id="sklv"><h2>Order soon <span class="tiny mut">${soonAll.length} to reorder · fewest days left first</span></h2>${soonHTML}</section>` + skExpiringHTML() + links + how);
 }
@@ -149,7 +149,8 @@ function viewCount() {
   const tot = skSum(P.map(x => x.its.length)), c = skSum(P.map(x => x.c)), s = skSum(P.map(x => x.s)); const pct = tot ? (c + s) / tot * 100 : 0; const nextP = P.find(x => x.left > 0);
   const who = Store.person(d.by); const last = skLastSent();
   const head = `<section class="card skhead"><div class="ring big ${pct >= 100 ? "ok" : ""}" style="--p:${Math.round(pct)}"><b>${Math.round(pct)}%</b></div><div><div class="kt"><div class="lab">${d.kind === "full" ? "Full count" : "Closing count"} · started ${esc(timeOf(d.started))}${who ? " by " + esc(who.short) : ""}</div><div class="val num">${c} <span class="small mut">counted</span>${s ? ` · ${s} <span class="small mut">skipped</span>` : ""}</div><div class="trend mut">${tot - c - s} of ${tot} left · last sent ${last ? esc(dayName(last.day)) : "never"}</div></div></div></section>`;
-  const seg = `<div class="seg"><button class="btn ${countScope === "nightly" ? "on" : ""}" onclick="countScope='nightly';render()">Short list (nightly)</button><button class="btn ${countScope === "all" ? "on" : ""}" onclick="countScope='all';render()">Everything (Sunday)</button></div>`;
+  const seg = `<div class="seg"><button class="btn ${countScope === "nightly" ? "on" : ""}" onclick="countScope='nightly';render()">Short list (nightly)</button><button class="btn ${countScope === "all" ? "on" : ""}" onclick="countScope='all';render()">Everything (Monday)</button></div>
+    <div class="seg"><button class="btn ${ckMode === "sheet" ? "on" : ""}" onclick="ckSetMode('sheet')">Sheet: all on one page</button><button class="btn ${ckMode === "pad" ? "on" : ""}" onclick="ckSetMode('pad')">One by one (keypad)</button></div>`;
   const steps = `<ol class="steps">${P.map((x, i) => `<li><button class="row tap ${x.left === 0 ? "done" : ""}" onclick="go('#/count/${x.p.id}')">${ring(x.pct, x.left === 0)}<div class="main"><div class="name"><span class="mut">${i + 1}.</span> ${esc(x.p.name)}</div><div class="meta">${x.c} counted${x.s ? ` · ${x.s} skipped` : ""} · ${x.left ? x.left + " left" : "done"}</div></div>${x.left === 0 ? `<span class="ic ok">${ic("check", "sm")}</span>` : ""}<span class="chev">${ic("chevron-right")}</span></button></li>`).join("")}</ol>`;
   return shell("Count", dayLong(today()), `${head}${seg}${steps}
     <div class="bottom-act two">${nextP ? `<button class="btn ${c ? "" : "primary"} full" onclick="go('#/count/${nextP.p.id}')">${c ? "Continue" : "Start"}: ${esc(nextP.p.name)} ›</button>` : ""}<button class="btn primary full" ${c ? "" : "disabled"} onclick="go('#/count/summary')">Review and send · ${c}</button></div>
@@ -215,8 +216,8 @@ function viewCountSummary() {
     ${tiles}
     ${rows.some(r => r.b.v != null) ? `<section class="card"><h2>Counted vs expected <span class="tiny mut">biggest gaps first</span></h2>${skDiverge(rows)}</section>` : ""}
     <section class="card"><h2>All counted items</h2><div class="tscroll"><table class="t"><thead><tr><th>Item</th><th class="n">Counted</th><th class="n">Expected</th><th class="n">Variance</th></tr></thead><tbody>${tbl}</tbody></table></div></section>
-    ${bad.length || warn.length ? `<section class="card"><h3>Recount</h3><div class="chips">${bad.concat(warn).map(r => `<button class="chip ${r.b.cls}" onclick="go('#/count/${r.it.place}');setTimeout(()=>openPad('${r.id}'),0)"><i class="dot"></i>${esc(r.it.name)}</button>`).join("")}</div></section>` : ""}
-    ${missing.length ? `<section class="card"><h3>Not counted (${missing.length})</h3><div class="chips">${missing.map(i => `<button class="chip" onclick="go('#/count/${i.place}');setTimeout(()=>openPad('${i.id}'),0)">${esc(i.name)}</button>`).join("")}</div></section>` : ""}
+    ${bad.length || warn.length ? `<section class="card"><h3>Recount</h3><div class="chips">${bad.concat(warn).map(r => `<button class="chip ${r.b.cls}" onclick="ckRecount('${esc(r.it.place)}','${esc(r.id)}')"><i class="dot"></i>${esc(r.it.name)}</button>`).join("")}</div></section>` : ""}
+    ${missing.length ? `<section class="card"><h3>Not counted (${missing.length})</h3><div class="chips">${missing.map(i => `<button class="chip" onclick="ckRecount('${esc(i.place)}','${esc(i.id)}')">${esc(i.name)}</button>`).join("")}</div></section>` : ""}
     ${skipped.length ? `<section class="card"><h3>Skipped (${skipped.length})</h3><div class="small mut">${skipped.map(i => esc(i.name)).join(" · ")} — sent as not counted.</div></section>` : ""}
     <div class="field"><label>Note</label><textarea class="in" id="cnote" oninput="S.draft.note=this.value" placeholder="e.g. 2 Coke Zero given to guests">${esc(d.note || "")}</textarea></div>
     <div class="bottom-act"><button class="btn primary full" ${rows.length ? "" : "disabled"} onclick="submitCount()">Send the count</button></div>
@@ -326,6 +327,7 @@ function skLoadOrder(id) { const o = (S.orders || []).find(x => x.id === id); if
 function skShort() { if (!rc.po) return []; const o = (S.orders || []).find(x => x.id === rc.po); if (!o) return [];
   return o.lines.map(l => { const it = Store.item(l.item); if (!it) return null; const want = skOrdToCount(it, l.qty, l.unit); if (want == null) return null; const got = rc.lines.filter(x => x.item === l.item).reduce((a, x) => a + x.qty, 0); return got < want ? { it, want, got } : null; }).filter(Boolean); }
 function viewReceive() {
+  ylLoad();
   if (!rc) rc = { kind: "delivery", supplier: "", lines: [], photo: null, amount: "", total: "", invoice: "", pay_mode: null, pay_source: "store_fund", po: null, location: role() === "walk" && !financeLogin() ? "STO" : skStore(), day: today(), edit: null };
   const desk = skDesk();   /* v0.29: the office (owners, Cherry, Chris, Hannah) can date a receipt and adds the items to photo-only deliveries */
   if (rc.kind === "pullout") return skPullout();   /* v0.13.1: a pull-out is a transfer (both sides record it, transfer-v2.js); Receive shows what waits and opens the form only on a tap */
@@ -339,12 +341,13 @@ function viewReceive() {
   const lines = rc.lines.map((l, i) => { const it = Store.item(l.item); const lp = Store.lastPrice(l.item); const amt = skAmt(l); const alts = padAlt(it), pk = skPk(l), f = skF(l);
     const inv = skInvP(l), u = esc(pk ? pk.unit : it.unit), uL = esc(skU(l)), got = l.qty != null ? Math.round(l.qty / f * 1000) / 1000 : null;   /* v0.32: inv, got and the labels are in the pack the line came in */
     const base = inv && it.per && it.per !== 1 ? ` <span class="mut">(${fmt(skInv(l) * it.per)} ${esc(it.base)})</span>` : "";
+    const yl = rc.kind !== "pullout" && it.yld && l.qty > 0 ? ` · <span class="band-ok">usable ${ylPct(it.yld)} = ${fmt(Math.round(l.qty * it.yld * 1000) / 1000)} ${esc(it.unit)} into stock</span>` : "";   /* v0.45 */
     const pkRow = alts.length && rc.kind !== "pullout" ? `<div class="rpk"><span class="tiny mut">Came as</span><div class="chips"><button class="chip ${pk ? "" : "info"}" onclick="skRcSet(${i},'pk',null)">${esc(`${it.unit} ${fmt(it.per)} ${it.base}`)}</button>${alts.map((a, j) => `<button class="chip ${l.pk === j ? "info" : ""}" onclick="skRcSet(${i},'pk',${j})">${esc(altLabel(it, a))}</button>`).join("")}</div></div>` : "";
     const countRow = inv ? `<div class="rcount ${l.counted ? "ok" : ""}"><label class="rtick"><input type="checkbox" ${l.counted ? "checked" : ""} onchange="rc.lines[${i}].counted=this.checked;render()"> <span>Counted</span></label>
         <label class="rpin"><span>came</span><input class="in num" inputmode="decimal" aria-label="${u}s that came" value="${got != null ? got : ""}" onchange="skRcSet(${i},'got',this.value)"><span class="tiny mut">${u}</span></label>
         ${got != null && got < inv ? `<span class="band-warn tiny">${fmt(Math.round((inv - got) * 1000) / 1000)} ${u} short of the invoice</span>` : got > inv ? `<span class="band-warn tiny">${fmt(Math.round((got - inv) * 1000) / 1000)} ${u} more than the invoice</span>` : `<span class="tiny mut">count the ${u}s, then tick</span>`}</div>` : "";
     const ph = l.fromPhoto && !l.counted ? "auto" : "";   /* v0.33: filled from the photo and not counted yet */
-    return `<div class="rline"><div class="main"><div class="name">${esc(it.name)}</div><div class="meta">${inv ? `= <b class="ink2">${fmt(inv)} ${uL}</b>${base}${l.price != null ? ` · ${skP(l.price * f)} per ${u}` : ""}` : `Copy the line from the invoice`}</div>
+    return `<div class="rline"><div class="main"><div class="name">${esc(it.name)}</div><div class="meta">${inv ? `= <b class="ink2">${fmt(inv)} ${uL}</b>${base}${l.price != null ? ` · ${skP(l.price * f)} per ${u}` : ""}${yl}` : `Copy the line from the invoice`}</div>
         ${l.fromPhoto ? `<div class="tiny ${l.unsure ? "band-warn" : "mut"}">From the photo${l.printed ? `: ${esc(l.printed)}` : ""}${l.unsure ? ` · not sure${l.photoNote ? ": " + esc(l.photoNote) : ""}` : ""}</div>` : ""}</div>
       <button class="btn ghost danger rx" onclick="rc.lines.splice(${i},1);render()" aria-label="Remove ${esc(it.name)}">${ic("x-close")}</button>
       ${pkRow}
@@ -636,3 +639,128 @@ function skInflowHTML(it) {
     ${tile("Per month", x.perMonth != null ? `${fmt(Math.round(x.perMonth * 10) / 10)} <span class="small mut">${esc(it.unit)}</span>` : "—", x.perMonth != null ? `${x.n} time${x.n === 1 ? "" : "s"} in 90 days${big(x.perMonth)}` : `<span class="mut">needs a delivery first</span>`, "")}</div>
     ${isTool ? `<div class="tiny mut" style="margin-top:6px">Not counted every night: what was received is what was used. Record each new broom, mop or refill under Receive or as a pull-out.</div>` : ""}</section>`;
 }
+
+/* ---------- YIELD (v0.45, 2026-12-09, migration 071) ----------
+   The crew does not stock mango as whole fruit: 10 kg comes in, about 5 kg of flesh goes into the chiller, and the recipes weigh flesh.
+   The app booked the 10 kg and each sale took flesh grams off it, so expected stock ran far above the shelf and counts showed red.
+   Stefan in the store meeting (9 Dec): weigh it a few times and work out the yield. item.yield_pct = the usable share (average of the last
+   three weighings of that item code in any store). With a yield: Receive books the usable part (and the price per usable kg), Count takes
+   the usable weight plus any whole fruit not peeled yet (whole × yield). Without one nothing changes. */
+const YL = { state: "idle", items: [] };
+function ylLoad(force) {
+  if (YL.state === "ok" && YL.store !== skStore()) force = true;   /* the office switched store */
+  if (YL.state === "loading") return; if (YL.state === "ok" && !force) { ylApply(); return; }   /* a store switch reloads ITEMS: put the yields back on */
+  if (typeof sb === "undefined") { YL.state = "ok"; return; }
+  YL.state = "loading"; YL.store = skStore();
+  sb.rpc("os_yields", { p_store: YL.store }).then(({ data, error }) => {
+    if (error || !data) { YL.state = "fail"; YL.err = error ? error.message : "no answer"; }
+    else { YL.items = data.items || []; YL.state = "ok"; ylApply(); }
+    const typing = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    if (!typing && /^#\/(count|receive|yield)/.test(location.hash)) render();
+  });
+}
+function ylApply() { const m = {}; YL.items.forEach(x => { if (x.yield != null) m[x.code] = +x.yield; }); ITEMS.forEach(i => { if (m[i.id] > 0 && m[i.id] <= 1) i.yld = m[i.id]; else delete i.yld; }); }
+const ylOf = id => { const it = Store.item(id); return it && it.yld > 0 && it.yld < 1 ? it.yld : null; };
+const ylPct = y => Math.round(y * 100) + " %";
+/* Receive: the line as the crew checked it (whole fruit, invoice qty) → the line the stock gets (usable part, price per usable unit) */
+function ylRcLine(l, kind) {
+  const out = { item: l.item, qty: l.qty, text: l.text, price: l.price, size: l.size > 0 ? l.size : null, exp: l.exp || null };
+  const y = kind === "pullout" ? null : ylOf(l.item); if (!y || !(l.qty > 0)) return out;
+  const it = Store.item(l.item); out.qty = Math.round(l.qty * y * 1e4) / 1e4; if (l.price != null) out.price = l.price / y;
+  out.text = `${l.text ? l.text + " · " : ""}${fmt(l.qty)} ${it.unit} whole, usable ${ylPct(y)} = ${fmt(out.qty)} ${it.unit}`; return out; }
+
+function ylSave() {
+  const code = $("#ylit").value, whole = parseFloat(String($("#ylw").value).replace(",", ".")), usable = parseFloat(String($("#ylu").value).replace(",", ".")), note = $("#yln").value.trim();
+  if (!code) return toast("Pick the item."); if (!(whole > 0) || !(usable > 0)) return toast("Type both weights in grams."); if (usable > whole) return toast("The usable part cannot weigh more than the whole.");
+  YL.busy = true; render();
+  sb.rpc("os_yield_save", { p: { store: skStore(), code, whole, usable, note } }).then(({ data, error }) => { YL.busy = false;
+    if (error) { toast(error.message); render(); return; }
+    YL.pick = code; toast(`Saved: ${ylPct(usable / whole)} · yield now ${ylPct(data.yield)} (${data.tests} weighing${data.tests > 1 ? "s" : ""})`); ylLoad(true); render(); }); }
+function ylLive() { const w = parseFloat(String($("#ylw").value).replace(",", ".")), u = parseFloat(String($("#ylu").value).replace(",", ".")); const el = $("#ylpct"); if (!el) return;
+  el.innerHTML = w > 0 && u > 0 ? (u > w ? `<span class="band-bad">usable is more than the whole</span>` : `<b class="num">${ylPct(u / w)}</b> usable · ${fmt(Math.round(w - u))} g waste`) : `<span class="mut">type both weights</span>`; }
+function viewYield() {
+  ylLoad(); const canSave = role() === "master" || role() === "officer" || role() === "lead";
+  const its = YL.items.slice().sort((a, b) => (a.yield == null) - (b.yield == null) || a.name.localeCompare(b.name));
+  const open = YL.pick; const done = its.filter(x => x.yield != null).length;
+  const opts = its.map(x => `<option value="${esc(x.code)}" ${x.code === open ? "selected" : ""}>${esc(x.name)}${x.yield != null ? " · " + ylPct(x.yield) : ""}</option>`).join("");
+  const form = canSave ? `<section class="card"><h2>Weigh one</h2>
+    <div class="field"><label>Item</label><select class="in" id="ylit"><option value="">— choose —</option>${opts}</select></div>
+    <div class="ylw"><div class="field"><label>1. Whole, as delivered (g)</label><input class="in num" id="ylw" inputmode="decimal" placeholder="e.g. 10000" oninput="ylLive()"></div>
+    <div class="field"><label>2. Usable, ready for the food (g)</label><input class="in num" id="ylu" inputmode="decimal" placeholder="e.g. 5200" oninput="ylLive()"></div></div>
+    <div class="small" id="ylpct"><span class="mut">type both weights</span></div>
+    <div class="field"><label>Note</label><input class="in" id="yln" placeholder="e.g. ripe Carabao mango, peeled and seeded"></div>
+    <button class="btn primary full" ${YL.busy ? "disabled" : ""} onclick="ylSave()">${YL.busy ? "Saving…" : "Save the weighing"}</button></section>` : "";
+  const rows = its.map(x => { const t = x.tests || [];
+    return `<details class="card ylrow" ${x.code === open ? "open" : ""}><summary><div class="main"><div class="name">${esc(x.name)}</div><div class="meta">${t.length ? `${t.length} weighing${t.length > 1 ? "s" : ""} · last ${esc(dayName(String(t[0].at).slice(0, 10)))}` : "not weighed yet"}</div></div>${x.yield != null ? `<b class="num ylv">${ylPct(x.yield)}</b>` : `<span class="chip">no yield</span>`}</summary>
+      ${t.length ? `<table class="t"><thead><tr><th>Day</th><th class="n">Whole g</th><th class="n">Usable g</th><th class="n">Yield</th></tr></thead><tbody>${t.map(w => `<tr><td>${esc(dayName(String(w.at).slice(0, 10)))}<div class="tiny mut">${esc(w.store || "")}${w.note ? " · " + esc(w.note) : ""}</div></td><td class="n num">${fmt(+w.whole)}</td><td class="n num">${fmt(+w.usable)}</td><td class="n num">${ylPct(w.usable / w.whole)}</td></tr>`).join("")}</tbody></table><div class="tiny mut">The yield is the average of the last three weighings in any store.</div>` : `<div class="small mut">Weigh it once whole and once ready for the food.</div>`}</details>`; }).join("");
+  const how = `<section class="card"><h2>How to weigh</h2><ol class="ylhow"><li>Weigh the fruit as it came, with skin and seeds. Write the grams in 1.</li><li>Prepare it the way the kitchen does: peel, seed, trim. Weigh only what goes into the food. Write it in 2.</li><li>Do it on three different deliveries. The app uses the average.</li></ol>
+    <div class="tiny mut">With a yield, Receive puts the usable part into stock (10 kg mango at 50 % = 5 kg) and its true price per kg. Count asks for the usable weight, plus whole fruit that is not peeled yet.</div></section>`;
+  const body = YL.state === "loading" || YL.state === "idle" ? `<div class="card mut small">Loading…</div>` : YL.state === "fail" ? `<div class="alert bad">Could not load the yields: ${esc(YL.err || "")}</div>` : form + `<h2 class="sec">${done} of ${its.length} weighed</h2>` + rows + how;
+  return shell("Yield", `${esc(skStoreName())} · fruit and veg: usable part of what we buy`, body, { back: "#/stock" });
+}
+
+/* ---------- COUNT SHEET (v0.45, 2026-12-09) ----------
+   Hannah in the store meeting: the keypad item by item is slow ("every item is one … click inside … go back again"), so she asked for
+   paper forms first and the app after. Stefan: no double entry (twice the time, and a second chance to copy a number wrong); the app
+   must work like the paper. The sheet: every place on one page in shelf order, the number box on the row, Next / Enter jumps to the next
+   box, "+" adds (6+4+2 when the same item stands in three spots), "whole" for fruit with a yield. The keypad stays as "One by one". */
+let ckMode = (() => { try { return localStorage.getItem("p99os_countmode") || "sheet"; } catch (e) { return "sheet"; } })();
+function ckSetMode(m) { ckMode = m; try { localStorage.setItem("p99os_countmode", m); } catch (e) { } render(); }
+function ckSum(s) { s = String(s == null ? "" : s).replace(/,/g, ".").replace(/\s/g, ""); if (!s) return null; const ps = s.split("+").filter(x => x !== ""); if (!ps.length) return null;
+  let t = 0; for (const p of ps) { if (!/^\d*\.?\d*$/.test(p) || p === ".") return NaN; t += parseFloat(p); } return Math.round(t * 1e4) / 1e4; }
+function ckFields(it) {   /* [{k, lab, f}] f = count units in one of what is typed */
+  const F = []; if (it.pack) F.push({ k: "packs", lab: `${it.packUnit} ×${it.pack}`, f: it.pack }, { k: "loose", lab: `loose ${it.unit}`, f: 1 });
+  else F.push({ k: "loose", lab: it.yld ? `${it.unit} usable` : it.unit, f: 1 });
+  padAlt(it).forEach((a, i) => F.push({ k: "a" + i, lab: altLabel(it, a), f: a.per / it.per }));
+  if (it.yld) F.push({ k: "whole", lab: `${it.unit} whole`, f: it.yld });
+  return F; }
+function ckCalc(it, raw) {   /* → {total, text, bad} from what is typed in the row */
+  let tot = 0, any = false, bad = false; const parts = [];
+  ckFields(it).forEach(fd => { const v = raw && raw[fd.k]; const n = ckSum(v); if (n == null) return; if (isNaN(n)) { bad = true; return; } any = true; tot += n * fd.f;
+    const ex = String(v).replace(/\s/g, "").split("+").filter(x => x !== ""); parts.push(`${ex.length > 1 ? ex.join(" + ") + " = " : ""}${fmt(n)} ${fd.lab}${fd.k === "whole" ? ` (×${ylPct(it.yld)})` : ""}`); });
+  return { total: any ? Math.round(tot * 1e4) / 1e4 : null, text: parts.join(" · "), bad }; }
+function ckIn(el) {
+  const d = S.draft; d.raw = d.raw || {}; const id = el.dataset.id, k = el.dataset.k; const it = Store.item(id); if (!it) return;
+  el.value = el.value.replace(/[^0-9.,+]/g, ""); const r = d.raw[id] = Object.assign({}, d.raw[id], { [k]: el.value }); if (!el.value) delete r[k]; if (!Object.keys(r).length) delete d.raw[id];
+  const c = ckCalc(it, d.raw[id]);
+  if (c.total != null && !c.bad) { d.lines[id] = c.total; d.text[id] = c.text; if (d.skip) delete d.skip[id]; } else { delete d.lines[id]; delete d.text[id]; }
+  save(); ckPaint(id); }
+function ckPaint(id) {   /* update the row and the progress without redrawing the page (the keyboard stays up) */
+  const it = Store.item(id), row = document.querySelector(`.ckrow[data-id="${CSS.escape(id)}"]`); if (!it || !row) return;
+  const c = ckCalc(it, (S.draft.raw || {})[id]); const tEl = row.querySelector(".cktot");
+  row.classList.toggle("done", S.draft.lines[id] != null); row.classList.toggle("bad", c.bad);
+  if (tEl) tEl.innerHTML = c.bad ? `<span class="band-bad">numbers and + only</span>` : c.total != null && (c.text.includes("=") || ckFields(it).length > 1) ? `= <b class="num">${fmt(c.total)}</b> ${esc(it.unit)}${it.per && it.per !== 1 ? ` · ${fmt(Math.round(c.total * it.per))} ${esc(it.base)}` : ""}` : "";
+  const pl = it.place, pr = skPlaceProg({ id: pl }), h = document.querySelector(`.ckhead[data-pl="${CSS.escape(pl)}"] .ckn`); if (h) h.textContent = `${pr.c + pr.s}/${pr.its.length}`;
+  const all = PLACES.filter(p => itemsIn(p.id).length).map(p => skPlaceProg(p)); const n = skSum(all.map(x => x.c)), tot = skSum(all.map(x => x.its.length)), s = skSum(all.map(x => x.s));
+  const b = document.querySelector(".ckbar i"); if (b) b.style.width = (tot ? (n + s) / tot * 100 : 0) + "%"; const bn = document.querySelector(".ckcount"); if (bn) bn.textContent = `${n} counted · ${tot - n - s} left`;
+  const send = document.querySelector(".cksend"); if (send) { send.disabled = !n; send.textContent = `Review and send · ${n}`; } }
+let ckFoc = null;
+function ckKey(e, el) { if (e.key !== "Enter") return; e.preventDefault(); const all = [...document.querySelectorAll("input.ckin")]; const nx = all[all.indexOf(el) + 1]; if (nx) { nx.focus(); nx.scrollIntoView({ block: "center", behavior: "smooth" }); } else el.blur(); }
+function ckPlus(id) { const row = document.querySelector(`.ckrow[data-id="${CSS.escape(id)}"]`); if (!row) return; let el = ckFoc && row.contains(ckFoc) ? ckFoc : row.querySelector("input.ckin");
+  if (el.value && !/\+$/.test(el.value)) el.value += "+"; el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (x) { } }
+function ckSkip(id) { skSkip(id); const d = S.draft; if (d.raw) delete d.raw[id]; const row = document.querySelector(`.ckrow[data-id="${CSS.escape(id)}"]`);
+  if (row) { row.classList.toggle("skipped", !!(d.skip && d.skip[id])); row.querySelectorAll("input.ckin").forEach(x => { x.value = ""; x.disabled = !!(d.skip && d.skip[id]); }); const b = row.querySelector(".ckskip"); if (b) b.textContent = d.skip && d.skip[id] ? "skipped ↺" : "skip"; } ckPaint(id); }
+function viewCountSheet(placeId) {
+  startDraft(); ylLoad(); const d = S.draft; d.raw = d.raw || {}; const sk = d.skip || {};
+  const pls = PLACES.filter(p => itemsIn(p.id).length); const P = pls.map(p => ({ p, ...skPlaceProg(p) }));
+  const tot = skSum(P.map(x => x.its.length)), c = skSum(P.map(x => x.c)), s = skSum(P.map(x => x.s));
+  const row = it => { const raw = d.raw[it.id] || {}; const q = d.lines[it.id]; const skipped = q == null && sk[it.id]; const F = ckFields(it);
+    if (q != null && !Object.keys(raw).length) raw.loose = String(q);   /* counted with the keypad: the total shows in the count-unit box */
+    const lc = Store.lastCount(it.id);
+    return `<div class="ckrow ${q != null ? "done" : ""} ${skipped ? "skipped" : ""}" data-id="${esc(it.id)}"><div class="ckname"><div class="name">${esc(it.name)}${skVerify(it)}</div>
+      <div class="meta">${lc ? `last ${esc(dayName(lc.day).replace(/^\w+, /, ""))}` : "first count"}${it.yld ? ` · usable ${ylPct(it.yld)}` : ""} · <button class="ckskip" onclick="ckSkip('${esc(it.id)}')">${skipped ? "skipped ↺" : "skip"}</button></div></div>
+      <div class="ckf">${F.map(fd => `<label class="ckbox"><input class="in num ckin" inputmode="decimal" enterkeyhint="next" autocomplete="off" data-id="${esc(it.id)}" data-k="${fd.k}" value="${esc(raw[fd.k] || "")}" placeholder="–" ${skipped ? "disabled" : ""} oninput="ckIn(this)" onkeydown="ckKey(event,this)" onfocus="ckFoc=this" aria-label="${esc(it.name)}: ${esc(fd.lab)}"><span>${esc(fd.lab)}</span></label>`).join("")}
+      <button class="btn ckplus" onmousedown="event.preventDefault()" onclick="ckPlus('${esc(it.id)}')" aria-label="Add another spot of ${esc(it.name)}">+</button></div>
+      <div class="cktot tiny"></div></div>`; };
+  const jump = `<div class="ckjump">${P.map(x => `<button class="chip ${x.left === 0 ? "ok" : ""}" onclick="document.querySelector('.ckhead[data-pl=&quot;${esc(x.p.id)}&quot;]').scrollIntoView({behavior:'smooth'})">${esc(x.p.name)}</button>`).join("")}</div>`;
+  const body = P.map((x, i) => `<h2 class="ckhead" data-pl="${esc(x.p.id)}"><span><span class="mut">${i + 1}.</span> ${esc(x.p.name)}</span><span class="ckn num small mut">${x.c + x.s}/${x.its.length}</span></h2><div class="list">${x.its.map(row).join("")}</div>`).join("");
+  if (placeId) setTimeout(() => { const h = document.querySelector(`.ckhead[data-pl="${CSS.escape(placeId)}"]`); if (h) h.scrollIntoView(); }, 0);
+  setTimeout(() => Object.keys(d.raw).forEach(ckPaint), 0);
+  return shell("Count sheet", `${d.kind === "full" ? "Full count" : "Closing count"} · ${dayLong(today())}`, `
+    <div class="cksticky"><div class="ckbar bar"><i style="width:${tot ? (c + s) / tot * 100 : 0}%"></i></div><div class="small mut ckcount">${c} counted · ${tot - c - s} left</div>${jump}</div>
+    <div class="tiny mut">Walk the places in this order and type what you see. Same item in two spots: type 6, tap +, type 4. Empty box = not counted. Saved on this tablet as you type; send at the end.</div>
+    ${body}
+    <div class="bottom-act two"><button class="btn full" onclick="go('#/count')">Places</button><button class="btn primary full cksend" ${c ? "" : "disabled"} onclick="go('#/count/summary')">Review and send · ${c}</button></div>`, { back: "#/count" });
+}
+function ckRecount(pl, id) { go('#/count/' + encodeURIComponent(pl)); setTimeout(() => { if (ckMode === "pad") return openPad(id);
+  const el = document.querySelector(`input.ckin[data-id="${CSS.escape(id)}"]`); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); el.select(); } }, 30); }
