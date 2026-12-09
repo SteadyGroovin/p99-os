@@ -141,7 +141,7 @@ async function bpLoad(force) {
   if (need.length && sb.storage) {
     try { const { data } = await sb.storage.from("photos").createSignedUrls(need, 3600); (data || []).forEach((d, i) => { if (d && d.signedUrl) BP.photos[need[i]] = d.signedUrl; }); } catch (e) { /* the list works without thumbnails */ }
   }
-  if (/^(#\/(bills|today|home))?$/.test(location.hash || "")) render();
+  if (/^(#\/(bills|payables|today|home))?$/.test(location.hash || "")) render();   /* v0.46.1: the payables report redraws too */
 }
 const bpToCheck = () => bpRows().filter(m => !m.paid_on && !m.checked_on);
 /* v0.37 (migration 062): Stefan releases checked bills before the 15th and month end; Cherry pays only released bills */

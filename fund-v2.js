@@ -228,6 +228,7 @@ function pyStatus(b) { return b.paid_on ? "paid" : b.released_on ? "to pay" : b.
 function viewPayables() {
   if (!moneyOK()) return shell("Payables", "", `<div class="alert info">For the office and the owners only.</div>`, { back: "#/today" });
   if (typeof bpLoad === "function") bpLoad();
+  if (bpLive() && !BP.all) return shell("Payables", "1–15, 16–end, whole month", BP.err ? `<div class="alert bad">Could not load the bills: ${esc(BP.err)}</div><button class="btn" onclick="bpLoad(true)">Try again</button>` : `<div class="mut small">Loading every store's bills…</div>`, { back: "#/bills" });   /* v0.46.1: never one store's figures as the total */
   if (!PY.month) { const d = +today().slice(8, 10); PY.month = today().slice(0, 7); PY.part = d <= 15 ? "1-15" : "16-end"; }
   const runs = PY.part === "month" ? [PY.month + " 1-15", PY.month + " 16-end"] : [PY.month + " " + PY.part];
   const allRun = bpRows().filter(b => runs.includes(pyRunOf(b)));
