@@ -79,9 +79,9 @@ function viewMoney() {
 function mvExport() {
   const q = v => { const t = v == null ? "" : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   const rows = [["Date", "Store", "From", "To", "Amount", "How", "What for", "Pays back (deliveries)", "Recorded by"]];
-  (S.moves || []).slice().sort((a, b) => a.day < b.day ? -1 : 1).forEach(m => rows.push([m.day, "P99", mvName(m.from), mvName(m.to), m.amount, (Object.fromEntries(MOVE_METHODS)[m.method]) || m.method, m.reason || "",
+  (S.moves || []).slice().sort((a, b) => a.day < b.day ? -1 : 1).forEach(m => rows.push([m.day, curStore(), mvName(m.from), mvName(m.to), m.amount, (Object.fromEntries(MOVE_METHODS)[m.method]) || m.method, m.reason || "",
     (m.receipts || []).map(id => { const x = MONEY.find(y => y.id === id); return x ? `${x.supplier} ${x.day} ${x.total}` : id; }).join("; "), m.by_email || ""]));
   const blob = new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\n")], { type: "text/csv" });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `p99-money-moves-${today()}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${curStore().toLowerCase()}-money-moves-${today()}.csv`; document.body.appendChild(a); a.click(); a.remove();
   toast(`${rows.length - 1} move${rows.length === 2 ? "" : "s"} downloaded.`);
 }

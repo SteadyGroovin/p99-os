@@ -239,6 +239,8 @@ function rcSave() { const total = rc.total !== "" && rc.total != null ? parseFlo
     if (r) Object.assign(r, { day, supplier: rc.supplier, total, amount: rc.pay_mode === "paid_now" ? total : null, pay_mode: rc.pay_mode || null, pay_source: rc.pay_mode === "paid_now" ? rc.pay_source || "store_fund" : null, invoice: (rc.invoice || "").trim() || null, location: loc, synced: false,
       lines: rc.lines.map(l => ylRcLine(l, rc.kind)) });
     rc = null; save(); toast(r ? "Items added." : "That receipt is gone — reload."); go("#/receive"); return; }
+  const dupOf = typeof rcDupOf === "function" ? rcDupOf(rc.supplier, rc.invoice, null) : null;   /* v0.46: one invoice is entered once (the database refuses it too) */
+  if (dupOf) return toast(`Invoice ${(rc.invoice || "").trim()} from ${rc.supplier} is already in (${dupOf}). Not saved twice.`);
   const photoOnly = !rc.lines.length;
   S.receipts.push({ id: "r-" + Date.now(), day, kind: rc.kind, supplier: rc.supplier, by: S.me, photo: rc.photo, amount: rc.pay_mode === "paid_now" ? total : null, total, pay_mode: rc.pay_mode || null, pay_source: rc.pay_mode === "paid_now" ? rc.pay_source || "store_fund" : null, invoice: (rc.invoice || "").trim() || null, po: rc.po || null,
     location: loc, synced: false, lines: rc.lines.map(l => ylRcLine(l, rc.kind)) });   /* v0.29: the expiry typed at Receive was dropped here since v0.24 */
@@ -446,6 +448,9 @@ function render() {
     case "order": html = viewOrder(); break;                 /* v0.12: order today (lead), approval and bills (office) */
     case "approve": html = viewApprove(); break;
     case "bills": html = viewBills(); break;
+    case "payables": html = viewPayables(); break;          /* v0.46: the 1–15 / 16–end / month payables run (fund-v2.js) */
+    case "fund": html = viewFund(); break;                  /* v0.46: office cash, every pot (fund-v2.js, migration 072) */
+    case "spend": html = viewSpend(); break;                /* v0.46: the office's quick expense */
     case "minimums": html = viewMinimums(); break;
     case "overview": html = viewOverview(); break;            /* v0.37 (migration 062): the owners' page */            /* v0.36 (migration 061) */
     case "sizes": html = viewSizes(); break;               /* v0.13: pack sizes written down by the team */

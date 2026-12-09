@@ -211,7 +211,7 @@ function viewBills() {
     <div class="tiny mut" style="margin:8px 2px">Tap a bill to open it in the list; "Full view" or Start checking shows one bill at a time with the big photo. <b>Checked</b>: the office holds the original invoice and it matches the order and the delivery. <b>Released</b>: Stefan lets it be paid. Only released bills can be ticked and marked paid, on the 15th and at month end.</div>
     <section class="card"><h2>Paid now <span class="tiny mut">${esc(curStore())} · ${since ? "since " + esc(dayName(since)) : "last 7 days"} · ${peso(expTot)}</span></h2>${exps.length ? `<div class="itwrap flat"><table class="itbl"><thead><tr><th>Day</th><th>Supplier</th><th class="h1">What</th><th class="h1">Paid from</th><th class="n">Total</th></tr></thead><tbody>${exps.map(e => `<tr style="cursor:default"><td class="mut">${esc(dayName(e.day))}</td><td class="nm">${sl(e.supplier)}<div class="sub2 wrap">${esc(e.lines || "")} · ${esc(src[e.source] || e.source || "")}</div></td><td class="h1 wrapc mut">${esc(e.lines || "")}</td><td class="h1 mut">${esc(src[e.source] || e.source || "")}</td><td class="n num">${peso(+e.total)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="mut">Nothing paid now in this period.</div>`}</section>
     <section class="card"><h2>Download for the sheets</h2><div class="tiny mut" style="margin-bottom:8px">One line per item, the columns of the expense ledger: date, store, item, qty, unit, unit price, amount, supplier, SI, paid now or bill, who paid, run.</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="bpExport('paid_now')">Expenses CSV</button><button class="btn" onclick="bpExport('bill')">Bills CSV</button><button class="btn" onclick="go('#/money')">Funds</button><button class="btn" onclick="go('#/purchases')">Other purchases</button></div></section>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="bpExport('paid_now')">Expenses CSV</button><button class="btn" onclick="bpExport('bill')">Bills CSV</button><button class="btn" onclick="go('#/payables')">Payables report</button><button class="btn" onclick="go('#/fund')">Office cash</button><button class="btn" onclick="go('#/purchases')">Other purchases</button></div></section>
     ${bpSheet()}`, { back: "#/finance" });
 }
 
@@ -368,12 +368,9 @@ async function bpRelease(on) {
   }
   bpSel = {}; toast(on ? `${ids.length} released. Cherry can pay them.` : `Release taken back on ${ids.length}.`); render();
 }
-function bpMarkPaid() {
-  const ids = Object.keys(bpSel).filter(k => { const b = bpRows().find(m => m.id === k) || {}; return bpSel[k] && b.checked_on && b.released_on; }); if (!ids.length) return toast("Only bills Stefan released can be marked paid");
-  const note = prompt("Paid how? (e.g. bank transfer 15 Nov, check no.)", ""); if (note === null) return;
-  S.billPaid = S.billPaid || []; S.billPaid.push({ id: "pay-" + Date.now(), receipts: ids, paid_on: today(), note: note || null, synced: false });
-  bpRows().concat(MONEY).forEach(m => { if (ids.includes(m.id)) m.paid_on = today(); }); bpSel = {};
-  save(); toast(`${ids.length} marked paid.`); render();
+function bpMarkPaid() {   /* v0.46: a sheet asks which pot paid and on which day (fund-v2.js bpPaySheet) */
+  const ids = Object.keys(bpSel).filter(k => { const b = bpRows().find(m => m.id === k) || {}; return bpSel[k] && b.checked_on && b.released_on && !b.paid_on; }); if (!ids.length) return toast("Only bills Stefan released can be marked paid");
+  bpPaySheet(ids);
 }
 
 function bpExport(mode) {

@@ -19,8 +19,8 @@ const officerLogin = () => window.DB_ROLE === "officer";   /* v0.23 (migration 0
 const MODULES = [
   ["sales", "Sales", "#/sales", "cash", "Till"], ["cash", "Cash count", "#/cash", "cash", "Till"], ["walk", "Morning run", "#/walk", "sun", "Till"],
   ["stock", "Stock", "#/stock", "grid", "Inventory"], ["count", "Count", "#/count", "grid", "Inventory"], ["receive", "Receive", "#/receive", "box", "Inventory"], ["transfers", "Transfers", "#/transfers", "box", "Inventory"], ["variance", "Variance", "#/variance", "grid", "Inventory"], ["yield", "Yield", "#/yield", "grid", "Inventory"], ["minimums", "Minimums", "#/minimums", "grid", "Inventory"],
-  ["order", "Order", "#/order", "coins", "Buying"], ["approve", "Approve", "#/approve", "check", "Buying"], ["bills", "Bills", "#/bills", "coins", "Buying"], ["purchases", "Purchases", "#/purchases", "coins", "Buying"], ["suppliers", "Suppliers", "#/suppliers", "coins", "Buying"],
-  ["overview", "Overview", "#/overview", "finance", "Money"], ["money", "Funds", "#/money", "finance", "Money"], ["finance", "P&L", "#/finance", "finance", "Money"], ["books", "Month close", "#/books", "finance", "Money"], ["accounts", "Accounts", "#/accounts", "finance", "Money"],
+  ["order", "Order", "#/order", "coins", "Buying"], ["approve", "Approve", "#/approve", "check", "Buying"], ["bills", "Bills", "#/bills", "coins", "Buying"], ["payables", "Payables", "#/payables", "coins", "Buying"], ["purchases", "Purchases", "#/purchases", "coins", "Buying"], ["suppliers", "Suppliers", "#/suppliers", "coins", "Buying"],
+  ["overview", "Overview", "#/overview", "finance", "Money"], ["fund", "Office cash", "#/fund", "finance", "Money"], ["spend", "Expense", "#/spend", "coins", "Money"], ["money", "Store funds", "#/money", "finance", "Money"], ["finance", "P&L", "#/finance", "finance", "Money"], ["books", "Month close", "#/books", "finance", "Money"], ["accounts", "Accounts", "#/accounts", "finance", "Money"],
   ["tasks", "Tasks", "#/tasks", "list", "Team"], ["questions", "Questions", "#/questions", "list", "Team"], ["report", "Tickets", "#/report", "alert", "Team"], ["clean", "Clean", "#/clean", "check", "Team"], ["logins", "Logins", "#/logins", "dots", "Team"],
   ["papers", "Papers", "#/papers", "list", "Office"], ["contracts", "Contracts", "#/contracts", "list", "Office"], ["companies", "Companies", "#/companies", "list", "Office"],
   ["items", "Items", "#/items", "box", "Catalogue"], ["recipes", "Recipes", "#/recipes", "list", "Catalogue"], ["sizes", "Pack sizes", "#/sizes", "box", "Catalogue"],
@@ -33,7 +33,7 @@ const moduleOf = seg => SEG_MODULE[seg] || seg;
 const modsFor = () => MODULES.filter(m => canOpen(m[0]));
 const SETUP = MODULES.filter(m => ["users", "stores", "rules"].includes(m[0]))   /* v0.19.6: nothing that is already in the menu (Stefan: "that also shouldn't be double") */.map(m => [m[1], m[2], ({ users: "who has which login and what they see", stores: "where stock is sent and received", suppliers: "terms, delivery days, what we buy, prices", recipes: "what each pizza, slice and batch uses", sizes: "how much is inside a can, pack or box", accounts: "expense categories, as in the accounting book", books: "what each fund held, lock a finished month", rules: "₱ limit for Mike's approval, safety days" })[m[0]]]);
 const PIN_KEY = "rocketos_pins";
-const PIN_DEFAULT = { owner: ["overview"], master: ["sales", "stock", "money"], finance: ["receive", "bills", "money"], admin: ["bills", "money", "tasks"], officer: ["walk", "stock", "tasks"], lead: ["tasks", "count", "order"], walk: ["tasks", "report", "receive"], crew: ["count", "receive", "clean"] };
+const PIN_DEFAULT = { owner: ["overview"], master: ["sales", "stock", "money"], finance: ["bills", "spend", "fund"], admin: ["bills", "money", "tasks"], officer: ["walk", "stock", "tasks"], lead: ["tasks", "count", "order"], walk: ["tasks", "report", "receive"], crew: ["count", "receive", "clean"] };
 function pins() {
   let p = null; try { p = JSON.parse(localStorage.getItem(PIN_KEY) || "null"); } catch (e) { }
   const r = financeLogin() ? "finance" : officeLogin() ? "admin" : officerLogin() ? "officer" : role(); const ok = modsFor().map(m => m[0]);
@@ -62,7 +62,7 @@ function canOpen(s0) {
   if (s0 === "minimums") return m;   /* v0.36 (migration 061): the lead, the admin officer and the owners set "order below" / "fill up to" */
   if (["sales", "finance", "pl", "approve", "users", "rules"].includes(s0)) return m;   /* v0.44 (migration 070): pl = the P&L by month and line, masters only like finance */
   if (s0 === "books") return m || (adm && !fin);                 /* month close and opening balances: not Finance (Stefan, 2026-11-08) */
-  if (["bills", "money", "stores", "accounts"].includes(s0)) return m || adm;
+  if (["bills", "money", "stores", "accounts", "payables", "fund", "spend"].includes(s0)) return m || adm;   /* v0.46: payables run, office cash, expense (fund-v2.js) */
   if (s0 === "purchases") return m || adm || r === "lead";
   if (s0 === "order") return m || r === "lead";                  /* v0.37: Hannah (officer list above) and Stefan send; the lead sees the list and tells Hannah. Not Cherry */
   if (s0 === "sizes") return m || r === "lead";
