@@ -28,7 +28,7 @@ const canManage = () => role() !== "crew";
 
 /* ---------- photos: the device camera, downscaled, kept on this device until the database exists ---------- */
 const PHOTO_BIG = {};   /* v0.33: a sharper copy of the last few captures, in memory only, for the invoice reader. The kept photo stays 900 px to spare the phone's storage */
-function takePhoto(cb, gallery) {   /* v0.47: the camera opens everywhere again (Hannah, 10 Dec). gallery=true is the exception on Receive, behind its own button (photoPick); its photo id starts with "phg-", so the office sees which ones came from the gallery */
+function takePhoto(cb, gallery) {   /* v0.47: the camera opens everywhere again (Hannah, 10 Dec). gallery=true is the second button on Receive (photoPick); its photo id starts with "phg-", so the office sees which ones came from the gallery */
   const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; if (!gallery) inp.setAttribute("capture", "environment");
   inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; const url = URL.createObjectURL(f); const img = new Image();
     img.onload = () => { const c = document.createElement("canvas"); const s = Math.min(1, 900 / Math.max(img.width, img.height)); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
@@ -42,13 +42,9 @@ function takePhoto(cb, gallery) {   /* v0.47: the camera opens everywhere again 
 const thumb = (id, cls = "") => id && S.photos[id] ? `<img class="thumb ${cls}" src="${S.photos[id]}" alt="photo" onclick="event.stopPropagation();openPhoto('${id}')">` : "";
 function openPhoto(id) { const d = document.createElement("div"); d.className = "sheet-bg"; d.onclick = () => d.remove(); d.innerHTML = `<img src="${S.photos[id]}" style="max-width:96vw;max-height:90vh;border-radius:12px;margin:auto">`; document.body.appendChild(d); }
 const photoBtn = (label, onId, has) => `<button class="photo ${has ? "has" : ""}" onclick="takePhoto(id=>{${onId}})">${ic("camera-01")} ${has ? "Retake" : label}</button>`;
-/* v0.47 (Hannah, 10 Dec): Receive opens the camera; the gallery is the exception, for when the person in charge is not at the store yet and somebody sends them the photo.
-   Two taps on purpose, and no confirm(): a browser may refuse to open the picker after a dialog. */
+/* v0.47.1 (Hannah, 10 Dec): Receive has the camera and the gallery side by side, one tap each. In v0.47.0 the gallery was a plain text button behind a second tap and she did not find it. */
 const fromGallery = p => /(^|\/)phg-/.test(p || "");
-let galleryOpen = false;
-const photoPick = (label, onId, has) => `<div class="phpick">${photoBtn(label, onId, has)}${galleryOpen
-  ? `<div class="alert info">Use the gallery only when the person in charge is not at the store yet. <div class="phrow"><button class="btn sm" onclick="galleryOpen=false;takePhoto(id=>{${onId}},true);render()">Choose from gallery</button><button class="btn ghost sm" onclick="galleryOpen=false;render()">Cancel</button></div></div>`
-  : `<button class="btn ghost sm" onclick="galleryOpen=true;render()">Not at the store yet? Use the gallery</button>`}${fromGallery(has) ? `<span class="chip">from the gallery</span>` : ""}</div>`;
+const photoPick = (label, onId, has) => `<div class="field"><label>${label}</label><div class="phpick">${photoBtn("Take a photo", onId, has && !fromGallery(has) ? has : "")}<button class="photo ${fromGallery(has) ? "has" : ""}" onclick="takePhoto(id=>{${onId}},true)">${ic("image-01")} From gallery</button></div><div class="tiny mut">${fromGallery(has) ? "This photo is from the gallery." : "Gallery: only when the person in charge is not at the store yet."}</div></div>`;
 
 /* ---------- roles & tabs ---------- */
 const ICON = { home: "home-02", check: "clipboard-check", grid: "grid-01", box: "package", alert: "alert-triangle", cash: "bank-note-01", dots: "dots-horizontal", list: "list", finance: "wallet-02", sun: "sun", coins: "coins-01" };
