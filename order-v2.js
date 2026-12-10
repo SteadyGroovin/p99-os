@@ -187,7 +187,7 @@ function viewBills() {
       <td>${bpStoreChip(b.store)}</td>
       <td class="mut">${esc(dayName(b.day))}</td>
       <td class="nm" style="font-weight:400"><span class="bpcar">›</span><b>${esc(b.supplier || "—")}</b>${b.invoice ? ` <span class="mut">· ${esc(b.invoice)}</span>` : ""}${isOpen(b) ? "" : `<div class="sub2 wrap mut">${esc(b.lines || "")}</div>`}</td>
-      <td>${bpPhoto(b) ? `<img class="thumb" src="${bpPhoto(b)}" alt="invoice photo">` : b.photo ? `<span class="tiny mut">photo</span>` : `<span class="tiny mut">no photo</span>`}</td>
+      <td>${bpPhoto(b) ? `<img class="thumb" src="${bpPhoto(b)}" alt="invoice photo">${fromGallery(b.photo) ? `<div class="tiny mut">gallery</div>` : ""}` : b.photo ? `<span class="tiny mut">photo</span>` : `<span class="tiny mut">no photo</span>`}</td>
       <td class="n num"><b>${peso(+b.total)}</b></td>
       <td class="st">${bpStatus(b)}${bpQuick(b)}</td></tr>${isOpen(b) ? bpPanel(b) : ""}`;
   const table = list.length ? `<div class="itwrap"><table class="itbl bptbl"><thead><tr><th style="width:30px"></th><th>Store</th><th>Day</th><th>Supplier · invoice</th><th>Photo</th><th class="n">Total</th><th class="st">Status</th></tr></thead><tbody>${keys.map(k => `<tr class="gh"><td colspan="7">${head(k)}</td></tr>` + groups[k].map(row).join("")).join("")}</tbody></table></div><div class="itfoot tiny mut">${list.length} bill${list.length === 1 ? "" : "s"} · ${peso(list.reduce((a, b) => a + (+b.total || 0), 0))}${BP.all ? " · all stores" : " · " + esc(curStore()) + " only"}</div>`

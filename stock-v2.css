@@ -205,3 +205,10 @@
 .ylrow summary .main{flex:1; min-width:0} .ylrow .name{font-weight:600} .ylrow .meta{font-size:13px; color:var(--mut)} .ylv{font-size:20px}
 .ylrow table{margin-top:10px}
 .ylhow{margin:0 0 8px; padding-left:20px; display:grid; gap:6px; line-height:22px}
+
+/* v0.47 (2026-12-10): the daily count (choose the items) and the gallery exception on Receive */
+.ckday{display:flex; gap:10px; align-items:center; justify-content:space-between; margin:8px 0; padding:8px 12px; background:var(--surf); border:1px solid var(--line); border-radius:var(--r-card)} .ckday .btn{flex:none}
+.cksearch{display:flex; gap:8px; margin:8px 0} .cksearch .in{flex:1; min-width:0}
+.ckpick{display:flex; gap:12px; align-items:center; min-height:48px; padding:6px 14px; background:var(--surf); border:1px solid var(--line); border-radius:var(--r-card); font-size:16px; cursor:pointer} .ckpick input{width:22px; height:22px; flex:none; accent-color:var(--p99)} .ckpick[hidden],.ckpl[hidden]{display:none}
+.ckhead .ckall{font-weight:500}
+.phpick{display:flex; gap:8px; align-items:center; flex-wrap:wrap} .phpick .alert{flex-basis:100%} .phrow{display:flex; gap:8px; margin-top:8px}

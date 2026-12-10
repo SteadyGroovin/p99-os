@@ -28,11 +28,11 @@ const canManage = () => role() !== "crew";
 
 /* ---------- photos: the device camera, downscaled, kept on this device until the database exists ---------- */
 const PHOTO_BIG = {};   /* v0.33: a sharper copy of the last few captures, in memory only, for the invoice reader. The kept photo stays 900 px to spare the phone's storage */
-function takePhoto(cb, gallery) {   /* v0.39.2: gallery=true (Receive invoice only) lets the phone offer its gallery too; proof photos stay camera-only */
+function takePhoto(cb, gallery) {   /* v0.47: the camera opens everywhere again (Hannah, 10 Dec). gallery=true is the exception on Receive, behind its own button (photoPick); its photo id starts with "phg-", so the office sees which ones came from the gallery */
   const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; if (!gallery) inp.setAttribute("capture", "environment");
   inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; const url = URL.createObjectURL(f); const img = new Image();
     img.onload = () => { const c = document.createElement("canvas"); const s = Math.min(1, 900 / Math.max(img.width, img.height)); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); const id = "ph-" + Date.now(); S.photos[id] = c.toDataURL("image/jpeg", 0.72);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); const id = (gallery ? "phg-" : "ph-") + Date.now(); S.photos[id] = c.toDataURL("image/jpeg", 0.72);
       try { const s2 = Math.min(1, 2000 / Math.max(img.width, img.height)), c2 = document.createElement("canvas"); c2.width = Math.round(img.width * s2); c2.height = Math.round(img.height * s2); c2.getContext("2d").drawImage(img, 0, 0, c2.width, c2.height);
         PHOTO_BIG[id] = c2.toDataURL("image/jpeg", 0.82); Object.keys(PHOTO_BIG).slice(0, -3).forEach(k => delete PHOTO_BIG[k]); } catch (e) { /* the 900 px photo is used instead */ }
       URL.revokeObjectURL(url); save(); cb(id); };
@@ -41,7 +41,14 @@ function takePhoto(cb, gallery) {   /* v0.39.2: gallery=true (Receive invoice on
 }
 const thumb = (id, cls = "") => id && S.photos[id] ? `<img class="thumb ${cls}" src="${S.photos[id]}" alt="photo" onclick="event.stopPropagation();openPhoto('${id}')">` : "";
 function openPhoto(id) { const d = document.createElement("div"); d.className = "sheet-bg"; d.onclick = () => d.remove(); d.innerHTML = `<img src="${S.photos[id]}" style="max-width:96vw;max-height:90vh;border-radius:12px;margin:auto">`; document.body.appendChild(d); }
-const photoBtn = (label, onId, has, gallery) => `<button class="photo ${has ? "has" : ""}" onclick="takePhoto(id=>{${onId}}${gallery ? ",true" : ""})">${ic("camera-01")} ${has ? "Retake" : label}</button>`;
+const photoBtn = (label, onId, has) => `<button class="photo ${has ? "has" : ""}" onclick="takePhoto(id=>{${onId}})">${ic("camera-01")} ${has ? "Retake" : label}</button>`;
+/* v0.47 (Hannah, 10 Dec): Receive opens the camera; the gallery is the exception, for when the person in charge is not at the store yet and somebody sends them the photo.
+   Two taps on purpose, and no confirm(): a browser may refuse to open the picker after a dialog. */
+const fromGallery = p => /(^|\/)phg-/.test(p || "");
+let galleryOpen = false;
+const photoPick = (label, onId, has) => `<div class="phpick">${photoBtn(label, onId, has)}${galleryOpen
+  ? `<div class="alert info">Use the gallery only when the person in charge is not at the store yet. <div class="phrow"><button class="btn sm" onclick="galleryOpen=false;takePhoto(id=>{${onId}},true);render()">Choose from gallery</button><button class="btn ghost sm" onclick="galleryOpen=false;render()">Cancel</button></div></div>`
+  : `<button class="btn ghost sm" onclick="galleryOpen=true;render()">Not at the store yet? Use the gallery</button>`}${fromGallery(has) ? `<span class="chip">from the gallery</span>` : ""}</div>`;
 
 /* ---------- roles & tabs ---------- */
 const ICON = { home: "home-02", check: "clipboard-check", grid: "grid-01", box: "package", alert: "alert-triangle", cash: "bank-note-01", dots: "dots-horizontal", list: "list", finance: "wallet-02", sun: "sun", coins: "coins-01" };
@@ -128,9 +135,18 @@ function viewToday_v1() {
 }
 
 /* ---------- COUNT ---------- */
-let countScope = "nightly";
-function itemsIn(placeId) { return ITEMS.filter(i => i.place === placeId && (countScope === "all" || i.nightly)); }
-function startDraft() { if (!S.draft) { S.draft = { kind: countScope === "nightly" ? "closing" : "full", started: nowISO(), by: S.me, lines: {}, text: {} }; save(); } }
+let countScope = "all";   /* v0.47: only the v1 screens below still read this; the count list is ckHas() in stock-v2.js */
+function itemsIn(placeId) { return ITEMS.filter(i => ckPlaceOf(i) === placeId && ckHas(i.id)); }
+/* v0.47: one draft per store (it used to follow you into the next store, where the database then refused the count); an empty draft from another day is dropped.
+   kind: "spot" = the daily count of chosen items, "full" = everything (Monday). Both kinds already exist in stock_count. */
+function startDraft() {
+  const st = curStore(); let d = S.draft;
+  if (d && !d.store) { d.store = st; if (d.kind === "closing") d.kind = "full"; }   /* a count begun on the old version: show everything, hide nothing typed */
+  if (d && d.store !== st) { (S.drafts = S.drafts || {})[d.store] = d; d = S.draft = null; }
+  if (!d && S.drafts && S.drafts[st]) { d = S.draft = S.drafts[st]; delete S.drafts[st]; }
+  if (d && !Object.keys(d.lines).length && d.bday !== today()) d = S.draft = null;
+  if (!d) { S.draft = { kind: wd(today()) === 1 ? "full" : "spot", store: st, bday: today(), started: nowISO(), by: S.me, lines: {}, text: {} }; if (S.draft.kind === "spot") S.draft.pick = ckRemembered(); save(); }
+}
 function viewCount_v1() {
   startDraft(); const draft = S.draft; const scoped = ITEMS.filter(i => countScope === "all" || i.nightly); const done = scoped.filter(i => draft.lines[i.id] != null).length;
   const rows = PLACES.map(pl => { const its = itemsIn(pl.id); if (!its.length) return ""; const c = its.filter(i => draft.lines[i.id] != null).length; const pct = c / its.length * 100; return `<button class="row tap" onclick="go('#/count/${pl.id}')">${ring(pct, pct >= 100)}<div class="main"><div class="name">${pl.name}</div><div class="meta">${c} of ${its.length} counted</div></div><span class="chev">${ic("chevron-right")}</span></button>`; }).join("");
@@ -200,7 +216,8 @@ function viewCountSummary_v1() {
     <div class="field"><label>Note</label><textarea class="in" id="cnote" placeholder="e.g. 2 Coke Zero given to guests">${esc(draft.note || "")}</textarea></div>
     <div class="bottom-act"><button class="btn primary full" onclick="submitCount()">Send the count</button></div>`, { back: "#/count" });
 }
-function submitCount() { const d = S.draft; d.note = $("#cnote").value; d.id = "c-" + Date.now(); d.day = today(); d.submitted = nowISO(); d.var = {}; Object.keys(d.lines).forEach(id => { const ex = Store.expected(id); d.var[id] = { expected: ex ? ex.value : null, counted: d.lines[id] }; }); S.counts.push(d); S.draft = null; save(); toast("Count sent."); go(canManage() ? "#/variance" : "#/today"); }
+function submitCount() { const d = S.draft; Object.keys(d.lines).forEach(id => { if (!Store.item(id) || !ckHas(id)) delete d.lines[id]; });   /* an item that left the list would make the database refuse the whole count */
+  d.note = $("#cnote").value; d.id = "c-" + Date.now(); d.day = today(); d.submitted = nowISO(); d.var = {}; Object.keys(d.lines).forEach(id => { const ex = Store.expected(id); d.var[id] = { expected: ex ? ex.value : null, counted: d.lines[id] }; }); S.counts.push(d); S.draft = null; save(); toast("Count sent."); go(canManage() ? "#/variance" : "#/today"); }
 
 /* ---------- STOCK hub ---------- */
 function stockNow(it) { const ex = Store.expected(it.id); if (!ex) return null; return ex.value != null ? ex.value : ex.base.qty; }
@@ -429,7 +446,7 @@ function render() {
   if (seg[0] === "who") html = viewWho();
   else switch (seg[0]) {
     case "sales": html = viewSales(); break;
-    case "count": html = seg[1] === "summary" ? viewCountSummary() : seg[1] === "sheet" ? viewCountSheet(null) : seg[1] ? (ckMode === "sheet" ? viewCountSheet(seg[1]) : viewCountPlace(seg[1])) : viewCount(); break;   /* v0.45: the count sheet (Hannah, 9 Dec) */
+    case "count": html = seg[1] === "summary" ? viewCountSummary() : seg[1] === "sheet" ? viewCountSheet(null) : seg[1] ? viewCountSheet(seg[1]) : viewCount(); break;   /* v0.45: the count sheet (Hannah, 9 Dec) */
     case "yield": html = viewYield(); break;   /* v0.45 (migration 071): fruit and veg yield */
     case "stock": html = viewStock(); break;
     case "stock-all": html = viewStockAll(); break;   /* v0.20.0: every store per item code (group-v2.js) */

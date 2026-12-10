@@ -111,12 +111,12 @@ function viewStock() {
   const Ls = ITEMS.map(skLevel); const counted = Ls.filter(L => L.s != null); const below = counted.filter(L => ["low", "out", "neg"].includes(L.st.k)); const negs = counted.filter(L => L.st.k === "neg");
   const last = skLastSent(); const wkFrom = addDays(today(), -6); const recWk = S.receipts.filter(r => r.day >= wkFrom); const lastRec = S.receipts.slice().sort((a, b) => a.day < b.day ? 1 : -1)[0];
   const lv = S.counts.filter(c => c.var).sort((a, b) => a.submitted < b.submitted ? 1 : -1)[0]; const vb = lv ? Object.values(lv.var).map(v => band(v.counted, v.expected).cls) : [];
-  const draft = S.draft; const scoped = ITEMS.filter(i => i.nightly); const dn = draft ? scoped.filter(i => draft.lines[i.id] != null).length : 0;
+  const dn = ckProg();
   const wkRec = []; for (let w = 7; w >= 0; w--) { const a = addDays(today(), -(w * 7 + 6)), b = addDays(today(), -w * 7); wkRec.push(S.receipts.filter(r => r.day >= a && r.day <= b).length); }
 
   const trWait = typeof trAwaitingMe === "function" ? trAwaitingMe() : [];
   const actions = `<div class="skact">
-    <button class="btn primary" onclick="go('#/count')">${ic("grid-01", "sm")}${draft && dn ? `Continue count · ${dn}/${scoped.length}` : "Count tonight"}</button>
+    <button class="btn primary" onclick="go('#/count')">${ic("grid-01", "sm")}${dn.n ? `Continue count · ${dn.n}/${dn.tot}` : "Count"}</button>
     ${["lead", "master"].includes(role()) ? `<button class="btn ${REORDER.some(r => r.order_now) ? "primary" : ""}" onclick="go('#/order')">${ic("list", "sm")}Order today${REORDER.filter(r => r.order_now).length ? ` <span class="bdg" style="position:static;margin-left:6px">${REORDER.filter(r => r.order_now).length}</span>` : ""}</button>` : ""}
     <button class="btn" onclick="go('#/receive')">${ic("package", "sm")}Receive</button>
     ${["lead", "master", "officer"].includes(role()) && szMissing() > 0 ? `<button class="btn" onclick="go('#/sizes')">${ic("grid-01", "sm")}Pack sizes <span class="bdg" style="position:static;margin-left:6px">${szMissing()}</span></button>` : ""}
@@ -144,51 +144,7 @@ function viewStock() {
 
 /* ---------- COUNT ---------- */
 function skPlaceProg(pl) { const its = itemsIn(pl.id); const d = S.draft; const sk = (d && d.skip) || {}; const c = its.filter(i => d && d.lines[i.id] != null).length; const s = its.filter(i => d && d.lines[i.id] == null && sk[i.id]).length; return { its, c, s, left: its.length - c - s, pct: its.length ? (c + s) / its.length * 100 : 0 }; }
-function viewCount() {
-  startDraft(); const d = S.draft; const pls = PLACES.filter(p => itemsIn(p.id).length); const P = pls.map(p => ({ p, ...skPlaceProg(p) }));
-  const tot = skSum(P.map(x => x.its.length)), c = skSum(P.map(x => x.c)), s = skSum(P.map(x => x.s)); const pct = tot ? (c + s) / tot * 100 : 0; const nextP = P.find(x => x.left > 0);
-  const who = Store.person(d.by); const last = skLastSent();
-  const head = `<section class="card skhead"><div class="ring big ${pct >= 100 ? "ok" : ""}" style="--p:${Math.round(pct)}"><b>${Math.round(pct)}%</b></div><div><div class="kt"><div class="lab">${d.kind === "full" ? "Full count" : "Closing count"} · started ${esc(timeOf(d.started))}${who ? " by " + esc(who.short) : ""}</div><div class="val num">${c} <span class="small mut">counted</span>${s ? ` · ${s} <span class="small mut">skipped</span>` : ""}</div><div class="trend mut">${tot - c - s} of ${tot} left · last sent ${last ? esc(dayName(last.day)) : "never"}</div></div></div></section>`;
-  const seg = `<div class="seg"><button class="btn ${countScope === "nightly" ? "on" : ""}" onclick="countScope='nightly';render()">Short list (nightly)</button><button class="btn ${countScope === "all" ? "on" : ""}" onclick="countScope='all';render()">Everything (Monday)</button></div>
-    <div class="seg"><button class="btn ${ckMode === "sheet" ? "on" : ""}" onclick="ckSetMode('sheet')">Sheet: all on one page</button><button class="btn ${ckMode === "pad" ? "on" : ""}" onclick="ckSetMode('pad')">One by one (keypad)</button></div>`;
-  const steps = `<ol class="steps">${P.map((x, i) => `<li><button class="row tap ${x.left === 0 ? "done" : ""}" onclick="go('#/count/${x.p.id}')">${ring(x.pct, x.left === 0)}<div class="main"><div class="name"><span class="mut">${i + 1}.</span> ${esc(x.p.name)}</div><div class="meta">${x.c} counted${x.s ? ` · ${x.s} skipped` : ""} · ${x.left ? x.left + " left" : "done"}</div></div>${x.left === 0 ? `<span class="ic ok">${ic("check", "sm")}</span>` : ""}<span class="chev">${ic("chevron-right")}</span></button></li>`).join("")}</ol>`;
-  return shell("Count", dayLong(today()), `${head}${seg}${steps}
-    <div class="bottom-act two">${nextP ? `<button class="btn ${c ? "" : "primary"} full" onclick="go('#/count/${nextP.p.id}')">${c ? "Continue" : "Start"}: ${esc(nextP.p.name)} ›</button>` : ""}<button class="btn primary full" ${c ? "" : "disabled"} onclick="go('#/count/summary')">Review and send · ${c}</button></div>
-    <div class="tiny mut">Count what is on the shelf, place by place. Expected stock is hidden while you count and shown in the review, so the number is what you see, not what the app thinks. Your entries stay on this device until you send.</div>
-    <button class="btn ghost full danger" onclick="if(confirm('Throw away this count?')){S.draft=null;save();render()}">Discard count</button>`, { back: canManage() ? "#/stock" : "#/today" });
-}
 function skSkip(id) { const d = S.draft; d.skip = d.skip || {}; if (d.skip[id]) delete d.skip[id]; else { d.skip[id] = true; delete d.lines[id]; delete d.text[id]; } save(); }
-function viewCountPlace(placeId) {
-  startDraft(); const pl = PLACES.find(p => p.id === placeId); if (!pl) return viewCount(); const d = S.draft; const sk = d.skip || {};
-  const pr = skPlaceProg(pl); const withItems = PLACES.filter(p => itemsIn(p.id).length); const ix = withItems.findIndex(p => p.id === placeId); const nextPl = withItems[ix + 1];
-  const shown = pr.its.filter(it => skCountFlt === "all" ? true : skCountFlt === "done" ? d.lines[it.id] != null || sk[it.id] : d.lines[it.id] == null && !sk[it.id]);
-  const rows = shown.map(it => { const q = d.lines[it.id]; const lc = Store.lastCount(it.id); const skipped = q == null && sk[it.id];
-    return `<div class="crow ${q != null ? "done" : ""} ${skipped ? "skipped" : ""}"><button class="cmain" onclick="openPad('${it.id}')"><div class="name">${esc(it.name)}${skVerify(it)}</div><div class="meta">${it.pack ? `${esc(it.packUnit)} ×${it.pack} + ${esc(it.unit)}` : esc(it.unit) + padAlt(it).map(a => " + " + esc(altLabel(it, a))).join("")}${lc ? ` · last ${esc(dayName(lc.day).replace(/^\w+, /, ""))}${lc.seed ? " (seed)" : ""}` : " · first count"}</div></button>
-      <div class="cval">${q != null ? `<button class="cv" onclick="openPad('${it.id}')"><b class="num">${fmt(q)}</b><small>${esc(d.text[it.id] || it.unit)}</small></button>` : skipped ? `<button class="chip" onclick="skSkip('${it.id}');render()" data-tt="Skipped|tap to put it back on the list">skipped ↺</button>` : `<button class="btn sm" onclick="skSkip('${it.id}');render()" aria-label="Skip ${esc(it.name)}">Skip</button>`}</div></div>`; }).join("");
-  const tabs = [["todo", `To count · ${pr.left}`], ["done", `Done · ${pr.c + pr.s}`], ["all", "All"]];
-  return shell(pl.name, `Place ${ix + 1} of ${withItems.length} · shelf order`, `
-    <div class="cprog"><div class="bar ${pr.left === 0 ? "ok" : ""}"><i style="width:${pr.pct}%"></i></div><span class="num small">${pr.c + pr.s}/${pr.its.length}</span></div>
-    <div class="rng">${tabs.map(([k, l]) => `<button class="${skCountFlt === k ? "on" : ""}" onclick="skCountFlt='${k}';render()">${l}</button>`).join("")}</div>
-    <div class="list">${rows || `<div class="card mut small">${skCountFlt === "todo" ? `${esc(pl.name)} is done.` : "Nothing here yet."}</div>`}</div>
-    <div class="bottom-act">${pr.left && skCountFlt !== "done" ? `<button class="btn primary full" onclick="openPad('${(pr.its.find(i => d.lines[i.id] == null && !sk[i.id]) || pr.its[0]).id}')">Count the next item</button>` : nextPl ? `<button class="btn primary full" onclick="skCountFlt='todo';go('#/count/${nextPl.id}')">Next: ${esc(nextPl.name)} ›</button>` : `<button class="btn primary full" onclick="go('#/count/summary')">Review and send ›</button>`}</div>${skPadHTML()}`, { back: "#/count" });
-}
-/* the keypad sheet for counting: bigger keys, place progress, skip; the receive keypad stays the v1 one */
-function skPadHTML() {
-  if (!pad) return ""; if (pad.mode !== "count") return padHTML();
-  const it = Store.item(pad.itemId); const total = padTotal(); const pr = skPlaceProg({ id: it.place }); const i = pr.its.findIndex(x => x.id === it.id); const cur = S.draft.lines[it.id];
-  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"].map(k => `<button class="${k === "." || k === "⌫" ? "fn" : ""}" onclick="padKey('${k}')" aria-label="${k === "⌫" ? "delete" : k}">${k}</button>`).join("");
-  return `<div class="sheet-bg" onclick="if(event.target===this){pad=null;render()}"><div class="sheet skpad" role="dialog" aria-label="Count ${esc(it.name)}">
-    <div class="head"><div><div class="tiny mut">${esc(skPlace(it.place))} · item ${i + 1} of ${pr.its.length}</div><div class="nm">${esc(it.name)}</div>${cur != null ? `<div class="tiny mut">now ${fmt(cur)} ${esc(it.unit)} — typing replaces it</div>` : ""}</div><button class="btn ghost" onclick="pad=null;render()" aria-label="Close">${ic("x-close")}</button></div>
-    ${it.pack ? `<div class="units"><button class="btn ${pad.field === "packs" ? "on" : ""}" onclick="pad.field='packs';render()"><span>${esc(it.packUnit)}s</span> <b class="num">${pad.packs || "0"}</b> <span class="tiny mut">×${it.pack}${it.verify ? "?" : ""}</span></button><button class="btn ${pad.field === "loose" ? "on" : ""}" onclick="pad.field='loose';render()"><span>loose ${esc(it.unit)}</span> <b class="num">${pad.loose || "0"}</b></button></div>` : padTabs(it)}
-    <div class="disp"><div><span class="big num">${pad[pad.field] || "0"}</span> <span class="unit">${esc(pad.field === "packs" ? it.packUnit + "s" : padUnit(it))}</span></div><div class="eq num">${it.pack || padAlt(it).length ? `= <b>${fmt(total)}</b> ${esc(it.unit)}${padAlt(it).length ? ` · ${fmt(Math.round(total * it.per))} ${esc(it.base)}` : ""}` : ""}</div></div>
-    <div class="pad">${keys}</div>
-    <div class="padact"><button class="btn" onclick="skPadSkip()">Skip</button><button class="btn primary" onclick="skPadEnter()">Save and next</button></div></div></div>`;
-}
-function skNextPad(it) { const its = itemsIn(it.place); const sk = S.draft.skip || {}; const open = x => S.draft.lines[x.id] == null && !sk[x.id]; const i = its.findIndex(x => x.id === it.id); const nx = its.slice(i + 1).find(open) || its.find(open);
-  if (nx) openPad(nx.id); else { pad = null; toast(skPlace(it.place) + " done."); render(); } }
-function skPadEnter() { const it = Store.item(pad.itemId); const p = parseFloat(pad.packs) || 0, l = parseFloat(pad.loose) || 0; S.draft.lines[it.id] = padTotal(); S.draft.text[it.id] = padText(); if (S.draft.skip) delete S.draft.skip[it.id]; save(); skNextPad(it); }
-function skPadSkip() { const it = Store.item(pad.itemId); S.draft.skip = S.draft.skip || {}; S.draft.skip[it.id] = true; delete S.draft.lines[it.id]; delete S.draft.text[it.id]; save(); skNextPad(it); }
-
 function skVarRows(lines, getExp) {   // [{id, it, counted, expected, b, price, imp}]
   return Object.keys(lines).map(id => { const it = Store.item(id); if (!it) return null; const e = getExp(id); const b = band(lines[id], e); const price = skPrice(it);
     return { id, it, counted: lines[id], expected: e, b, price, imp: b.v != null && price != null ? b.v * price : null }; }).filter(Boolean);
@@ -205,19 +161,20 @@ function viewCountSummary() {
   const d = S.draft; if (!d) return viewCount(); const sk = d.skip || {};
   const rows = skVarRows(d.lines, id => { const ex = Store.expected(id); return ex ? ex.value : null; });
   const bad = rows.filter(r => r.b.cls === "bad"), warn = rows.filter(r => r.b.cls === "warn"), ok = rows.filter(r => r.b.cls === "ok"), nob = rows.filter(r => !r.b.cls);
-  const scoped = ITEMS.filter(i => countScope === "all" || i.nightly); const skipped = scoped.filter(i => d.lines[i.id] == null && sk[i.id]); const missing = scoped.filter(i => d.lines[i.id] == null && !sk[i.id]);
+  const scoped = ITEMS.filter(i => ckHas(i.id)); const skipped = scoped.filter(i => d.lines[i.id] == null && sk[i.id]); const missing = scoped.filter(i => d.lines[i.id] == null && !sk[i.id]);
   const imp = rows.filter(r => r.imp != null); const impTot = skSum(imp.map(r => r.imp));
   const val = skSum(rows.filter(r => r.price != null).map(r => r.counted * r.price));
   const tiles = `<div class="grid2">${tile("Counted", rows.length, `of ${scoped.length} on the list`, "")}${tile("On target", ok.length, ok.length ? chip("ok", "within band") : "", "")}${tile("To check", bad.length + warn.length, bad.length ? chip("bad", bad.length + " recount") : warn.length ? chip("warn", warn.length + " a little off") : `<span class="mut">none</span>`, "")}${tile("₱ impact", imp.length ? (impTot < 0 ? "−" : "") + peso(Math.abs(impTot)) : "—", imp.length ? `${imp.length} items with a price · stock value ${peso(val)}` : `<span class="mut">no delivery prices yet</span>`, "")}</div>`;
   const tbl = rows.slice().sort((a, b) => SK_ORDER[a.b.cls] - SK_ORDER[b.b.cls]).map(r => `<tr><td><b>${esc(r.it.name)}</b><div class="tiny mut">${esc(d.text[r.id] || "")}</div></td><td class="n num">${fmt(r.counted)}</td><td class="n num mut">${r.expected != null ? fmt(r.expected) : "—"}</td><td class="n">${r.b.cls ? chip(r.b.cls, r.b.label) : `<span class="chip">no base</span>`}</td></tr>`).join("");
   return shell("Review the count", `${rows.length} items · sales to ${dayName(Store.salesThrough())}`, `
     ${bad.length ? `<div class="alert bad">▲ ${bad.length} item${bad.length > 1 ? "s" : ""} far from expected — recount them or say why in the note.</div>` : warn.length ? `<div class="alert warn">▲ ${warn.length} item${warn.length > 1 ? "s" : ""} a little off — say why in the note if you know.</div>` : rows.length && !nob.length ? `<div class="alert ok">✓ Counted items match what was expected.</div>` : ""}
-    ${missing.length ? `<div class="alert warn">○ ${missing.length} item${missing.length > 1 ? "s" : ""} on the list not counted yet.</div>` : ""}
+    ${missing.length ? `<div class="alert warn">○ ${missing.length} item${missing.length > 1 ? "s" : ""} ${d.kind === "spot" ? "you chose" : "on the list"} not counted yet.</div>` : ""}
+    ${d.kind === "spot" ? `<div class="tiny mut">Daily count: only these items are sent. Every other item stays as it is.</div>` : ""}
     ${tiles}
     ${rows.some(r => r.b.v != null) ? `<section class="card"><h2>Counted vs expected <span class="tiny mut">biggest gaps first</span></h2>${skDiverge(rows)}</section>` : ""}
     <section class="card"><h2>All counted items</h2><div class="tscroll"><table class="t"><thead><tr><th>Item</th><th class="n">Counted</th><th class="n">Expected</th><th class="n">Variance</th></tr></thead><tbody>${tbl}</tbody></table></div></section>
-    ${bad.length || warn.length ? `<section class="card"><h3>Recount</h3><div class="chips">${bad.concat(warn).map(r => `<button class="chip ${r.b.cls}" onclick="ckRecount('${esc(r.it.place)}','${esc(r.id)}')"><i class="dot"></i>${esc(r.it.name)}</button>`).join("")}</div></section>` : ""}
-    ${missing.length ? `<section class="card"><h3>Not counted (${missing.length})</h3><div class="chips">${missing.map(i => `<button class="chip" onclick="ckRecount('${esc(i.place)}','${esc(i.id)}')">${esc(i.name)}</button>`).join("")}</div></section>` : ""}
+    ${bad.length || warn.length ? `<section class="card"><h3>Recount</h3><div class="chips">${bad.concat(warn).map(r => `<button class="chip ${r.b.cls}" onclick="ckRecount('${esc(r.id)}')"><i class="dot"></i>${esc(r.it.name)}</button>`).join("")}</div></section>` : ""}
+    ${missing.length ? `<section class="card"><h3>Not counted (${missing.length})</h3><div class="chips">${missing.map(i => `<button class="chip" onclick="ckRecount('${esc(i.id)}')">${esc(i.name)}</button>`).join("")}</div></section>` : ""}
     ${skipped.length ? `<section class="card"><h3>Skipped (${skipped.length})</h3><div class="small mut">${skipped.map(i => esc(i.name)).join(" · ")} — sent as not counted.</div></section>` : ""}
     <div class="field"><label>Note</label><textarea class="in" id="cnote" oninput="S.draft.note=this.value" placeholder="e.g. 2 Coke Zero given to guests">${esc(d.note || "")}</textarea></div>
     <div class="bottom-act"><button class="btn primary full" ${rows.length ? "" : "disabled"} onclick="submitCount()">Send the count</button></div>
@@ -375,7 +332,7 @@ function viewReceive() {
     ${rc.edit ? "" : `<div class="seg">${RECEIPT_KINDS.map(([k, l]) => `<button class="btn ${rc.kind === k ? "on" : ""}" onclick="${k === "pullout" ? "rc.kind='pullout';render()" : `rc.kind='${k}';rc.supplier='';rc.po=null;rc.pay_mode=${k === "purchase" ? "'paid_now'" : "null"};render()`}">${esc(l.split(" (")[0])}</button>`).join("")}</div>
     <div class="tiny mut">Not for stock (uniform, repair, decoration)? Use <a href="#/purchases">Purchases</a>.</div>`}
     ${skReaderOn() && !rc.edit ? `<section class="card"><h2>Start with the photo <span class="tiny mut">the app fills in the lines</span></h2>
-      <div>${photoBtn(rc.kind === "purchase" ? "Photo of the receipt" : "Photo of the invoice", "rc.photo=id;rc.read=null;skReadInvoice()", rc.photo, true)}${thumb(rc.photo, "big")}</div>${skReadCard()}</section>` : ""}
+      <div>${photoPick(rc.kind === "purchase" ? "Photo of the receipt" : "Photo of the invoice", "rc.photo=id;rc.read=null;skReadInvoice()", rc.photo)}${thumb(rc.photo, "big")}</div>${skReadCard()}</section>` : ""}
     ${locRow}
     <section class="card"><div class="field"><label>${rc.kind === "pullout" ? "From" : "Supplier / store"}</label><select class="in" onchange="skPickSupplier(this.value)"><option value="">— choose —</option>${srcs.map(s => `<option ${rc.supplier === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div>
       ${recent.length ? `<div class="chips" style="margin-top:8px">${recent.map(s => `<button class="chip ${rc.supplier === s ? "info" : ""}" onclick="skPickSupplier(${esc(JSON.stringify(s))})">${esc(s)}</button>`).join("")}</div>` : ""}
@@ -395,7 +352,7 @@ function viewReceive() {
       <div class="field"><label>Payment (required)</label><div class="seg"><button class="btn ${rc.pay_mode === "paid_now" ? "on" : ""}" onclick="rc.pay_mode='paid_now';render()">Paid now</button><button class="btn ${rc.pay_mode === "bill" ? "on" : ""}" ${rc.kind === "purchase" ? "disabled" : ""} onclick="rc.pay_mode='bill';render()">Bill (pay later)</button></div>
         ${rc.pay_mode === "paid_now" ? `<div class="chips" style="margin-top:8px">${PAY_SOURCES.map(([k, l]) => `<button class="chip ${rc.pay_source === k ? "info" : ""}" onclick="rc.pay_source='${k}';render()">${l}</button>`).join("")}</div><div class="tiny mut" style="margin-top:4px">Who paid. It becomes an expense of that fund.</div>`
           : rc.pay_mode === "bill" ? `<div class="tiny mut" style="margin-top:4px">Goes into the ${esc(skRunLabel(today()))} run of ${esc(rc.supplier || "the supplier")}. Keep the paper with today's unpaid receipts.</div>` : ""}</div></section>
-    ${rc.kind !== "pullout" && !(skReaderOn() && !rc.edit) ? `<div>${photoBtn(rc.kind === "purchase" ? "Photo of the receipt (required)" : "Photo of the invoice or goods (required)", "rc.photo=id;render()", rc.photo, true)}${thumb(rc.photo, "big")}</div>` : ""}
+    ${rc.kind !== "pullout" && !(skReaderOn() && !rc.edit) ? `<div>${photoPick(rc.kind === "purchase" ? "Photo of the receipt (required)" : "Photo of the invoice or goods (required)", "rc.photo=id;render()", rc.photo)}${thumb(rc.photo, "big")}</div>` : ""}
     <div class="bottom-act"><button class="btn primary full" ${need.length ? "disabled" : ""} onclick="rcSave()">${rc.lines.length ? `Save · ${rc.lines.length} line${rc.lines.length === 1 ? "" : "s"}` : rc.kind === "delivery" && rc.photo ? "Save · photo only" : "Save · 0 lines"}${totOk ? " · " + peso(parseFloat(rc.total)) : ""}</button></div>
     ${need.length ? `<div class="tiny mut" style="text-align:center">Needed: ${need.join(", ")}.</div>` : ""}${padHTML()}`, { back: rc.edit ? "#/receive" : role() === "crew" ? "#/today" : "#/stock" });
 }
@@ -434,7 +391,7 @@ function viewReceipts() {
   /* v0.19.4: one line per receipt; the items of a receipt wrap inside their cell */
   const list = rs.length ? `<div class="itwrap"><table class="itbl"><thead><tr><th>Day</th><th>Supplier</th><th class="h1">Items</th><th class="n h1">Lines</th><th class="h1">By</th><th class="h2">Photo</th><th class="n">Value</th></tr></thead><tbody>${rs.map(r => { const k = RECEIPT_KINDS.find(x => x[0] === r.kind); const v = rVal(r); const who = Store.person(r.by);
       const its = r.lines.map(l => { const it = Store.item(l.item); return `<a class="sl" href="#/item/${l.item}">${esc(it ? it.name : l.item)}</a> ${fmt(l.qty)} ${esc(it ? it.unit : "")}`; }).join(" · ");
-      return `<tr style="cursor:default"><td class="mut">${esc(dayName(r.day))}</td><td class="nm">${skSupLink(r.supplier) || "—"}${r.kind !== "delivery" ? `<span class="tag">${esc(k ? k[1].split(" (")[0] : r.kind)}</span>` : ""}<div class="sub2 wrap">${its}</div></td><td class="h1 wrapc">${its}</td><td class="n h1 num">${r.lines.length}</td><td class="h1 mut">${who ? esc(who.short) : "—"}</td><td class="h2">${r.photo ? thumb(r.photo) : `<span class="mut">—</span>`}</td><td class="n num">${v != null ? peso(v) : "—"}</td></tr>`; }).join("")}</tbody></table></div>` : "";
+      return `<tr style="cursor:default"><td class="mut">${esc(dayName(r.day))}</td><td class="nm">${skSupLink(r.supplier) || "—"}${r.kind !== "delivery" ? `<span class="tag">${esc(k ? k[1].split(" (")[0] : r.kind)}</span>` : ""}<div class="sub2 wrap">${its}</div></td><td class="h1 wrapc">${its}</td><td class="n h1 num">${r.lines.length}</td><td class="h1 mut">${who ? esc(who.short) : "—"}</td><td class="h2">${r.photo ? thumb(r.photo) + (fromGallery(r.photo) ? `<div class="tiny mut">gallery</div>` : "") : `<span class="mut">—</span>`}</td><td class="n num">${v != null ? peso(v) : "—"}</td></tr>`; }).join("")}</tbody></table></div>` : "";
   const supOpts = [...new Set(S.receipts.map(r => r.supplier))].sort();
   return shell("Deliveries log", typeof Sync !== "undefined" && Sync.on && !(window.OS_LOADED && window.OS_LOADED.dev) ? "every receipt typed in the app, at the store or at the storage room" : "crew chat 18 Aug–9 Sep, then this app", `
     <div class="rng">${[["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["all", "All"]].map(([k, l]) => `<button class="${skRx.range === k ? "on" : ""}" onclick="skRx.range='${k}';render()">${l}</button>`).join("")}</div>
@@ -563,7 +520,7 @@ function viewItem(id) {
       ${RI.perDayBase ? `<div class="small" style="margin-top:10px">UTAK sales × these recipes ≈ <b>${fmt(Math.round(RI.perDayBase))} ${esc(bu)}/day</b>${RI.perDay ? ` (${fmt(Math.round(RI.perDay * 100) / 100)} ${esc(it.unit)})` : ""} over the last 4 weeks. <span class="sample">estimate</span></div>` : ""}
       ${skTable(["Menu item", "Per portion"], F.map(f => [esc(f.cat + " · " + f.item), fmt(Math.round(f.qty * 10) / 10) + " " + esc(bu)]))}</section>`; }
   else if (!it.pos && typeof sb !== "undefined" && SKDB.state === "loading") recipe = `<section class="card mut small">Reading recipes…</section>`;
-  const ch = counts.map(c => { const v = c.var && c.var[id]; const b = v ? band(v.counted, v.expected) : null; return `<tr><td>${esc(dayName(c.day))}<div class="tiny mut">${esc(c.kind || "")}${c.seed ? " · seed" : ""}${Store.person(c.by) ? " · " + esc(Store.person(c.by).short) : ""}</div></td><td class="n num">${fmt(c.lines[id])}</td><td class="n num mut">${v && v.expected != null ? fmt(v.expected) : "—"}</td><td class="n">${b && b.cls ? chip(b.cls, b.label) : `<span class="mut tiny">—</span>`}</td></tr>`; }).join("");
+  const ch = counts.map(c => { const v = c.var && c.var[id]; const b = v ? band(v.counted, v.expected) : null; return `<tr><td>${esc(dayName(c.day))}<div class="tiny mut">${esc(c.kind === "spot" ? "daily" : c.kind || "")}${c.seed ? " · seed" : ""}${Store.person(c.by) ? " · " + esc(Store.person(c.by).short) : ""}</div></td><td class="n num">${fmt(c.lines[id])}</td><td class="n num mut">${v && v.expected != null ? fmt(v.expected) : "—"}</td><td class="n">${b && b.cls ? chip(b.cls, b.label) : `<span class="mut tiny">—</span>`}</td></tr>`; }).join("");
   const countsHTML = `<section class="card"><h2>Count history</h2>${counts.length ? `<div class="tscroll"><table class="t"><thead><tr><th>Day</th><th class="n">Counted</th><th class="n">Expected</th><th class="n">Variance</th></tr></thead><tbody>${ch}</tbody></table></div>` : `<div class="mut small">Nothing counted yet.</div>`}</section>`;
   const recHTML = `<section class="card"><h2>Deliveries <span class="tiny mut">${recs.length}</span></h2>${recs.length ? `<div class="list">${recs.slice(0, 10).map(r => { const l = r.lines.find(x => x.item === id); return `<div class="row"><div class="main"><div class="name">${fmt(l.qty)} ${esc(it.unit)}${l.text ? ` <span class="small mut">${esc(l.text)}</span>` : ""}</div><div class="meta">${esc(dayName(r.day))} · ${esc(r.supplier)}${Store.person(r.by) ? " · " + esc(Store.person(r.by).short) : ""}</div></div><div class="right"><div class="v num">${l.price != null ? skP(l.price) : ""}</div></div>${thumb(r.photo)}</div>`; }).join("")}</div>${recs.length > 10 ? `<a href="#/receipts" class="small">All in the deliveries log ›</a>` : ""}` : `<div class="mut small">None recorded.</div>`}</section>`;
   const db = RI ? RI.db : skDbItem(id);
@@ -573,13 +530,13 @@ function viewItem(id) {
     ${padAlt(it).length ? `<tr><td>Also comes as</td><td class="n">${padAlt(it).map(a => esc(altLabel(it, a))).join(" · ")}</td></tr>` : ""}
     <tr><td>Nightly short list</td><td class="n">${it.nightly ? "yes" : "no"}</td></tr><tr><td>Sold as-is on UTAK</td><td class="n">${it.pos ? esc(it.pos) : "via recipes"}</td></tr>
     ${db ? `<tr><td>Chef sheet</td><td class="n">${db.confirmed ? chip("ok", "confirmed") : `<span class="sample">to check</span>`} · ${esc(db.base_unit)}${db.pack_unit ? " · " + esc(db.pack_unit) + (db.pack_qty ? " = " + fmt(db.pack_qty) + " " + esc(db.base_unit) : "") : ""}</td></tr>` : ""}</tbody></table></section>`;
-  return shell(it.name, `${esc(skPlace(it.place))}${it.supplier ? " · " + esc(it.supplier) : ""}`, `${typeof itEditBtn === "function" ? itEditBtn(it) : ""}${tiles}${typeof grpWhereCard === "function" ? grpWhereCard(id) : ""}<div class="skact"><button class="btn" onclick="startDraft();go('#/count/${it.place}');setTimeout(()=>openPad('${id}'),0)">${ic("grid-01", "sm")}Count it</button><button class="btn" onclick="rc=rc||{kind:'delivery',supplier:${esc(JSON.stringify(it.supplier || ""))},lines:[],photo:null,amount:''};go('#/receive');setTimeout(()=>skRcPad('${id}'),0)">${ic("package", "sm")}Receive it</button></div>${math}${usage}${typeof skPriceUnitSection === "function" && typeof supMoney === "function" && supMoney() ? skPriceUnitSection(it) : price}${skProductCard(it)}${skInflowHTML(it)}${recipe}${countsHTML}${recHTML}${settings}`, { back: "#/items" });
+  return shell(it.name, `${esc(skPlace(it.place))}${it.supplier ? " · " + esc(it.supplier) : ""}`, `${typeof itEditBtn === "function" ? itEditBtn(it) : ""}${tiles}${typeof grpWhereCard === "function" ? grpWhereCard(id) : ""}<div class="skact"><button class="btn" onclick="ckCountOne('${id}')">${ic("grid-01", "sm")}Count it</button><button class="btn" onclick="rc=rc||{kind:'delivery',supplier:${esc(JSON.stringify(it.supplier || ""))},lines:[],photo:null,amount:''};go('#/receive');setTimeout(()=>skRcPad('${id}'),0)">${ic("package", "sm")}Receive it</button></div>${math}${usage}${typeof skPriceUnitSection === "function" && typeof supMoney === "function" && supMoney() ? skPriceUnitSection(it) : price}${skProductCard(it)}${skInflowHTML(it)}${recipe}${countsHTML}${recHTML}${settings}`, { back: "#/items" });
 }
 
 /* ---------- VARIANCE ---------- */
 function viewVariance() {
   const cs = S.counts.filter(c => c.var).sort((a, b) => a.submitted < b.submitted ? 1 : -1);
-  if (!cs.length) return shell("Variance", "counted vs expected", `<section class="card"><h2>Nothing counted yet</h2><div class="mut small">No count has been sent from this app. The first closing count shows here against the seed count of 14 Oct, with the real UTAK sales in between.</div><button class="btn primary full" style="margin-top:12px" onclick="go('#/count')">Start a count</button></section>${skVarHow()}`, { back: "#/stock" });
+  if (!cs.length) return shell("Variance", "counted vs expected", `<section class="card"><h2>Nothing counted yet</h2><div class="mut small">No count has been sent from this app. The first count shows here against the seed count of 14 Oct, with the real UTAK sales in between.</div><button class="btn primary full" style="margin-top:12px" onclick="go('#/count')">Start a count</button></section>${skVarHow()}`, { back: "#/stock" });
   if (skVarSel >= cs.length) skVarSel = 0; const c = cs[skVarSel]; const rows = skVarRows(c.lines, id => c.var[id] ? c.var[id].expected : null);
   const n = k => rows.filter(r => r.b.cls === k).length; const imp = rows.filter(r => r.imp != null); const impTot = skSum(imp.map(r => r.imp));
   const pick = cs.length > 1 ? `<div class="rng">${cs.slice(0, 8).map((x, i) => { const bad = Object.values(x.var).filter(v => band(v.counted, v.expected).cls === "bad").length; return `<button class="${i === skVarSel ? "on" : ""}" onclick="skVarSel=${i};render()">${esc(dayName(x.day))}${bad ? ` · ${bad}▲` : ""}</button>`; }).join("")}</div>` : "";
@@ -703,9 +660,47 @@ function viewYield() {
    Hannah in the store meeting: the keypad item by item is slow ("every item is one … click inside … go back again"), so she asked for
    paper forms first and the app after. Stefan: no double entry (twice the time, and a second chance to copy a number wrong); the app
    must work like the paper. The sheet: every place on one page in shelf order, the number box on the row, Next / Enter jumps to the next
-   box, "+" adds (6+4+2 when the same item stands in three spots), "whole" for fruit with a yield. The keypad stays as "One by one". */
-let ckMode = (() => { try { return localStorage.getItem("p99os_countmode") || "sheet"; } catch (e) { return "sheet"; } })();
-function ckSetMode(m) { ckMode = m; try { localStorage.setItem("p99os_countmode", m); } catch (e) { } render(); }
+   box, "+" adds (6+4+2 when the same item stands in three spots), "whole" for fruit with a yield.
+   v0.47 (Hannah, 10 Dec): Count opens the sheet at once; the short list, the sheet / keypad switch and the keypad count are gone. Two counts stay:
+   Everything (Monday), and the daily count, where the crew chooses the items. Only chosen items are on the sheet and only they are sent;
+   the rest keeps its last count (Store.lastCount looks per item). The choice is kept on the tablet per store, so tomorrow starts with the same list.
+   Monday opens on Everything, every other day on the daily count. */
+const ckIsPlace = id => PLACES.some(p => p.id === id);
+const ckPlaceOf = it => ckIsPlace(it.place) ? it.place : "";
+const ckPlaces = () => PLACES.concat(ITEMS.some(i => !ckIsPlace(i.place)) ? [{ id: "", name: "No place yet" }] : []);   /* items without a place were on no count sheet at all */
+function ckHas(id, d = S.draft) { return !d || d.kind !== "spot" || !!(d.pick && d.pick[id]) || d.lines[id] != null; }
+function ckProg() {   /* the running count of this store, for the buttons and tiles elsewhere */
+  const st = curStore(), d = S.draft && (!S.draft.store || S.draft.store === st) ? S.draft : (S.drafts || {})[st]; if (!d) return { n: 0, tot: 0 };
+  const its = ITEMS.filter(i => ckHas(i.id, d)); return { n: its.filter(i => d.lines[i.id] != null).length, tot: its.length }; }
+function ckTile() { const p = ckProg(); return p.n ? [`${p.n}/${p.tot}`, "in progress, continue"] : wd(today()) === 1 ? [`${ITEMS.length}`, "everything, Monday count"] : ["Daily", "choose the items"]; }
+const ckKey1 = () => "rocketos_daily_" + curStore();
+function ckRemembered() { let ids = null; try { ids = JSON.parse(localStorage.getItem(ckKey1()) || "null"); } catch (e) { }
+  const out = {}; (Array.isArray(ids) ? ids : ITEMS.filter(i => i.nightly).map(i => i.id)).forEach(id => { if (Store.item(id)) out[id] = true; }); return out; }
+function ckSetKind(k) { startDraft(); const d = S.draft; if (d.kind === k) return; d.kind = k; if (k === "spot") { if (!d.pick) d.pick = ckRemembered(); } else d.choosing = false; save(); window.scrollTo(0, 0); render(); }
+const ckSeg = () => `<div class="seg">${[["spot", "Daily count"], ["full", "Everything (Monday)"]].map(([k, l]) => `<button class="btn ${(S.draft.kind === "spot") === (k === "spot") ? "on" : ""}" onclick="ckSetKind('${k}')">${l}</button>`).join("")}</div>`;
+const ckBack = () => canManage() ? "#/stock" : "#/today";
+function viewCount() { startDraft(); const d = S.draft; if (d.kind === "spot" && (d.choosing || !ITEMS.some(i => ckHas(i.id)))) { d.choosing = true; return viewCountPick(); } return viewCountSheet(null); }
+/* the daily count: choose the items */
+let ckQ = "";
+function ckNPick() { return ITEMS.filter(i => ckHas(i.id)).length; }
+function ckPickSet(id, on) { const d = S.draft; d.pick = d.pick || {}; if (on) d.pick[id] = true; else { delete d.pick[id]; delete d.lines[id]; delete d.text[id]; if (d.raw) delete d.raw[id]; if (d.skip) delete d.skip[id]; } }
+function ckPickTap(el) { const id = el.dataset.id; if (!el.checked && S.draft.lines[id] != null && !confirm(`${Store.item(id).name}: ${fmt(S.draft.lines[id])} is already counted. Take it off the list?`)) { el.checked = true; return; } ckPickSet(id, el.checked); save(); ckPickPaint(); }
+function ckPickAll(pl, on) { const its = ITEMS.filter(i => pl == null || ckPlaceOf(i) === pl); if (!on && its.some(i => S.draft.lines[i.id] != null) && !confirm("Some of these are already counted. Take them off the list?")) return; its.forEach(i => ckPickSet(i.id, on)); save(); render(); }
+function ckPickPaint() { const n = ckNPick(); const b = document.querySelector(".ckgo"); if (b) { b.disabled = !n; b.textContent = n ? `Count ${n} item${n === 1 ? "" : "s"}` : "Choose at least one item"; }
+  document.querySelectorAll(".ckhead[data-pl]").forEach(h => { const its = ITEMS.filter(i => ckPlaceOf(i) === h.dataset.pl); const m = its.filter(i => ckHas(i.id)).length; const c = h.querySelector(".ckn"); if (c) c.textContent = `${m} of ${its.length}`; const t = h.querySelector(".ckall"); if (t) { t.textContent = m === its.length ? "None" : "All"; t.dataset.on = m === its.length ? "" : "1"; } }); }
+function ckPickFind(q) { ckQ = q; const s = q.trim().toLowerCase(); document.querySelectorAll(".ckpl").forEach(sec => { let any = false; sec.querySelectorAll(".ckpick").forEach(r => { const hit = !s || r.dataset.n.includes(s); r.hidden = !hit; if (hit) any = true; }); sec.hidden = !any; }); }
+function ckPickDone() { const d = S.draft; d.choosing = false; try { localStorage.setItem(ckKey1(), JSON.stringify(ITEMS.filter(i => ckHas(i.id)).map(i => i.id))); } catch (e) { } ckQ = ""; save(); window.scrollTo(0, 0); go("#/count"); }
+function viewCountPick() {
+  const n = ckNPick(); const pls = ckPlaces().map(p => ({ p, its: ITEMS.filter(i => ckPlaceOf(i) === p.id) })).filter(x => x.its.length);
+  if (ckQ) setTimeout(() => ckPickFind(ckQ), 0);
+  return shell("Choose items", `Daily count · ${dayLong(today())}`, `${ckSeg()}
+    <div class="tiny mut">Tick what you count today. Only these are sent; every other item stays as it is. The tablet remembers the list.</div>
+    <div class="cksearch"><input class="in" type="search" placeholder="Find an item" value="${esc(ckQ)}" oninput="ckPickFind(this.value)" aria-label="Find an item"><button class="btn" onclick="ckPickAll(null,false)">Clear all</button></div>
+    ${pls.map(({ p, its }) => { const m = its.filter(i => ckHas(i.id)).length; return `<div class="ckpl"><h2 class="ckhead" data-pl="${esc(p.id)}"><span>${esc(p.name)} <span class="ckn num small mut">${m} of ${its.length}</span></span><button class="btn sm ckall" data-on="${m === its.length ? "" : "1"}" onclick="ckPickAll(this.closest('.ckhead').dataset.pl,!!this.dataset.on)">${m === its.length ? "None" : "All"}</button></h2>
+      <div class="list">${its.map(i => `<label class="ckpick" data-n="${esc(i.name.toLowerCase())}"><input type="checkbox" data-id="${esc(i.id)}" ${ckHas(i.id) ? "checked" : ""} onchange="ckPickTap(this)"><span>${esc(i.name)}</span></label>`).join("")}</div></div>`; }).join("")}
+    <div class="bottom-act"><button class="btn primary full ckgo" ${n ? "" : "disabled"} onclick="ckPickDone()">${n ? `Count ${n} item${n === 1 ? "" : "s"}` : "Choose at least one item"}</button></div>`, { back: ckBack() });
+}
+function ckCountOne(id) { startDraft(); const d = S.draft; if (d.kind === "spot") { (d.pick = d.pick || {})[id] = true; d.choosing = false; } save(); ckRecount(id); }
 function ckSum(s) { s = String(s == null ? "" : s).replace(/,/g, ".").replace(/\s/g, ""); if (!s) return null; const ps = s.split("+").filter(x => x !== ""); if (!ps.length) return null;
   let t = 0; for (const p of ps) { if (!/^\d*\.?\d*$/.test(p) || p === ".") return NaN; t += parseFloat(p); } return Math.round(t * 1e4) / 1e4; }
 function ckFields(it) {   /* [{k, lab, f}] f = count units in one of what is typed */
@@ -730,8 +725,8 @@ function ckPaint(id) {   /* update the row and the progress without redrawing th
   const c = ckCalc(it, (S.draft.raw || {})[id]); const tEl = row.querySelector(".cktot");
   row.classList.toggle("done", S.draft.lines[id] != null); row.classList.toggle("bad", c.bad);
   if (tEl) tEl.innerHTML = c.bad ? `<span class="band-bad">numbers and + only</span>` : c.total != null && (c.text.includes("=") || ckFields(it).length > 1) ? `= <b class="num">${fmt(c.total)}</b> ${esc(it.unit)}${it.per && it.per !== 1 ? ` · ${fmt(Math.round(c.total * it.per))} ${esc(it.base)}` : ""}` : "";
-  const pl = it.place, pr = skPlaceProg({ id: pl }), h = document.querySelector(`.ckhead[data-pl="${CSS.escape(pl)}"] .ckn`); if (h) h.textContent = `${pr.c + pr.s}/${pr.its.length}`;
-  const all = PLACES.filter(p => itemsIn(p.id).length).map(p => skPlaceProg(p)); const n = skSum(all.map(x => x.c)), tot = skSum(all.map(x => x.its.length)), s = skSum(all.map(x => x.s));
+  const pl = ckPlaceOf(it), pr = skPlaceProg({ id: pl }), h = document.querySelector(`.ckhead[data-pl="${CSS.escape(pl)}"] .ckn`); if (h) h.textContent = `${pr.c + pr.s}/${pr.its.length}`;
+  const all = ckPlaces().filter(p => itemsIn(p.id).length).map(p => skPlaceProg(p)); const n = skSum(all.map(x => x.c)), tot = skSum(all.map(x => x.its.length)), s = skSum(all.map(x => x.s));
   const b = document.querySelector(".ckbar i"); if (b) b.style.width = (tot ? (n + s) / tot * 100 : 0) + "%"; const bn = document.querySelector(".ckcount"); if (bn) bn.textContent = `${n} counted · ${tot - n - s} left`;
   const send = document.querySelector(".cksend"); if (send) { send.disabled = !n; send.textContent = `Review and send · ${n}`; } }
 let ckFoc = null;
@@ -741,8 +736,9 @@ function ckPlus(id) { const row = document.querySelector(`.ckrow[data-id="${CSS.
 function ckSkip(id) { skSkip(id); const d = S.draft; if (d.raw) delete d.raw[id]; const row = document.querySelector(`.ckrow[data-id="${CSS.escape(id)}"]`);
   if (row) { row.classList.toggle("skipped", !!(d.skip && d.skip[id])); row.querySelectorAll("input.ckin").forEach(x => { x.value = ""; x.disabled = !!(d.skip && d.skip[id]); }); const b = row.querySelector(".ckskip"); if (b) b.textContent = d.skip && d.skip[id] ? "skipped ↺" : "skip"; } ckPaint(id); }
 function viewCountSheet(placeId) {
-  startDraft(); ylLoad(); const d = S.draft; d.raw = d.raw || {}; const sk = d.skip || {};
-  const pls = PLACES.filter(p => itemsIn(p.id).length); const P = pls.map(p => ({ p, ...skPlaceProg(p) }));
+  startDraft(); ylLoad(); const d = S.draft; d.raw = d.raw || {}; const sk = d.skip || {}; const daily = d.kind === "spot";
+  if (daily && !ITEMS.some(i => ckHas(i.id))) return viewCount();   /* nothing chosen yet */
+  const pls = ckPlaces().filter(p => itemsIn(p.id).length); const P = pls.map(p => ({ p, ...skPlaceProg(p) }));
   const tot = skSum(P.map(x => x.its.length)), c = skSum(P.map(x => x.c)), s = skSum(P.map(x => x.s));
   const row = it => { const raw = d.raw[it.id] || {}; const q = d.lines[it.id]; const skipped = q == null && sk[it.id]; const F = ckFields(it);
     if (q != null && !Object.keys(raw).length) raw.loose = String(q);   /* counted with the keypad: the total shows in the count-unit box */
@@ -756,11 +752,14 @@ function viewCountSheet(placeId) {
   const body = P.map((x, i) => `<h2 class="ckhead" data-pl="${esc(x.p.id)}"><span><span class="mut">${i + 1}.</span> ${esc(x.p.name)}</span><span class="ckn num small mut">${x.c + x.s}/${x.its.length}</span></h2><div class="list">${x.its.map(row).join("")}</div>`).join("");
   if (placeId) setTimeout(() => { const h = document.querySelector(`.ckhead[data-pl="${CSS.escape(placeId)}"]`); if (h) h.scrollIntoView(); }, 0);
   setTimeout(() => Object.keys(d.raw).forEach(ckPaint), 0);
-  return shell("Count sheet", `${d.kind === "full" ? "Full count" : "Closing count"} · ${dayLong(today())}`, `
+  return shell(daily ? "Daily count" : "Full count", `${dayLong(today())} · ${tot} item${tot === 1 ? "" : "s"}`, `${ckSeg()}
+    ${d.bday && d.bday !== today() && c ? `<div class="alert warn">This count was started on ${esc(dayName(d.bday))}. Send it, or discard it at the bottom and start new.</div>` : ""}
+    ${daily ? `<div class="ckday"><span class="small">Only these ${tot} are sent. Every other item stays as it is.</span><button class="btn sm" onclick="S.draft.choosing=true;save();window.scrollTo(0,0);go('#/count')">Choose items</button></div>` : ""}
     <div class="cksticky"><div class="ckbar bar"><i style="width:${tot ? (c + s) / tot * 100 : 0}%"></i></div><div class="small mut ckcount">${c} counted · ${tot - c - s} left</div>${jump}</div>
     <div class="tiny mut">Walk the places in this order and type what you see. Same item in two spots: type 6, tap +, type 4. Empty box = not counted. Saved on this tablet as you type; send at the end.</div>
     ${body}
-    <div class="bottom-act two"><button class="btn full" onclick="go('#/count')">Places</button><button class="btn primary full cksend" ${c ? "" : "disabled"} onclick="go('#/count/summary')">Review and send · ${c}</button></div>`, { back: "#/count" });
+    <div class="bottom-act"><button class="btn primary full cksend" ${c ? "" : "disabled"} onclick="go('#/count/summary')">Review and send · ${c}</button></div>
+    <button class="btn ghost full danger" onclick="if(confirm('Throw away this count?')){S.draft=null;save();go('#/count')}">Discard count</button>`, { back: ckBack() });
 }
-function ckRecount(pl, id) { go('#/count/' + encodeURIComponent(pl)); setTimeout(() => { if (ckMode === "pad") return openPad(id);
+function ckRecount(id) { const it = Store.item(id), pl = it ? ckPlaceOf(it) : ""; go('#/count' + (pl ? '/' + encodeURIComponent(pl) : "")); setTimeout(() => {
   const el = document.querySelector(`input.ckin[data-id="${CSS.escape(id)}"]`); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); el.select(); } }, 30); }

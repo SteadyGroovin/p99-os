@@ -24,9 +24,9 @@ function viewTodayStore() {
     ${typeof sb !== "undefined" ? `<div style="margin-top:10px"><button class="btn" ${SYNC.busy ? "disabled" : ""} onclick="syncNow()">${SYNC.busy ? "Updating…" : "Update"}</button>${SYNC.msg ? ` <span class="tiny mut">${esc(SYNC.msg)}</span>` : ""}</div>` : ""}</section>`;
   const openT = S.tickets.filter(t => t.status !== "done"), high = openT.filter(t => t.priority === "high");
   const tasks = S.tasks.filter(t => t.status !== "done" && (t.store || "P99") === "P99")   /* Today is Pizza 99's day; the other venues live on the Tasks board */, over = tasks.filter(t => t.due && t.due < d);
-  const nightly = ITEMS.filter(i => i.nightly), draft = S.draft, counted = draft ? Object.keys(draft.lines).length : 0;
+  const ck = ckTile();
   const trWait = typeof trAwaitingMe === "function" ? trAwaitingMe() : [];
-  const tiles = `<div class="grid2">${tile("Count tonight", counted ? `${counted}/${nightly.length}` : `${nightly.length}`, counted ? "in progress, continue" : "short list at closing", "")}${tile("Tickets open", `${openT.length}`, high.length ? `${high.length} high` : "none urgent", "")}${tile("To-dos open", `${tasks.length}`, over.length ? `${over.length} overdue` : "none overdue", "")}${tile("Stock in / out", `${trWait.length}`, trWait.length ? '<span class="dl down"><i>▼</i>to confirm</span>' : "nothing waiting", "")}</div>`
+  const tiles = `<div class="grid2">${tile("Count", ck[0], ck[1], "")}${tile("Tickets open", `${openT.length}`, high.length ? `${high.length} high` : "none urgent", "")}${tile("To-dos open", `${tasks.length}`, over.length ? `${over.length} overdue` : "none overdue", "")}${tile("Stock in / out", `${trWait.length}`, trWait.length ? '<span class="dl down"><i>▼</i>to confirm</span>' : "nothing waiting", "")}</div>`
     + (typeof Sync !== "undefined" && Sync.on ? `<div class="tiny mut" style="margin:-4px 0 8px">${esc(Sync.state().label === "all saved" ? "Everything typed here is saved to the database." : Sync.state().label)}</div>` : "");
   const dueNow = (hour >= 4 && hour < 15) ? CHECKLISTS[0] : CHECKLISTS[1];
   const cls = CHECKLISTS.map(cl => { const pr = clProgress(cl); return `<button class="row tap" onclick="go('#/clean/${cl.id}')">${ring(pr.pct, pr.pct >= 100)}<div class="main"><div class="name">${esc(cl.name)}${cl === dueNow && pr.pct < 100 ? ` ${chip("info", "now")}` : ""}</div><div class="meta">${cl.from}–${cl.to} · ${pr.done} of ${pr.total} · ${esc(ROTA[wd(d)][cl.id === "open" ? 0 : 1])}</div></div><span class="chev">${ic("chevron-right")}</span></button>`; }).join("");
@@ -40,8 +40,8 @@ function viewTodayLead() {
   const open = (S.tasks || []).filter(t => t.status !== "done" && t.store === st);
   const mine = open.filter(t => p && t.owner === p.id), over = open.filter(t => t.due && t.due < d);
   const toOrder = typeof REORDER !== "undefined" ? REORDER.filter(r => r.order_now).length : 0;
-  const draft = S.draft, counted = draft ? Object.keys(draft.lines || {}).length : 0;
-  const tiles = `<div class="grid2">${tile("Tasks open", `${open.length}`, over.length ? `${over.length} overdue` : "none overdue", "")}${tile("Mine", `${mine.length}`, "assigned to you", "")}${tile("Count tonight", counted ? `${counted} counted` : "not started", "at closing", "")}${tile("To order", `${toOrder}`, toOrder ? "items due" : "nothing due", "")}</div>`;
+  const ck = ckTile();
+  const tiles = `<div class="grid2">${tile("Tasks open", `${open.length}`, over.length ? `${over.length} overdue` : "none overdue", "")}${tile("Mine", `${mine.length}`, "assigned to you", "")}${tile("Count", ck[0], ck[1], "")}${tile("To order", `${toOrder}`, toOrder ? "items due" : "nothing due", "")}</div>`;
   const rank = { in_progress: 0, next: 1, blocked: 2, open: 3 };
   const list = mine.concat(open.filter(t => !mine.includes(t))).sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || String(a.due || "9").localeCompare(String(b.due || "9"))).slice(0, 8)
     .map(t => `<button class="row tap" onclick="go('#/task/${encodeURIComponent(t.id)}')"><div class="main"><div class="name">${esc(t.title)}</div><div class="meta">${esc(({ in_progress: "Doing", next: "Next", blocked: "Waiting", open: "Backlog" })[t.status] || t.status)}${t.due ? " · due " + esc(t.due) : ""}</div></div></button>`).join("");
@@ -75,8 +75,8 @@ function viewToday() {
   const gapTile = lastRun && lastRun.cash_sales != null ? tile("Cash gap", gap == null ? "—" : `<span class="dl ${Math.abs(gap) < 1 ? "flat" : gap > 0 ? "up" : "down"}" style="font-size:inherit"><i>${Math.abs(gap) < 1 ? "▬" : gap > 0 ? "▲" : "▼"}</i>${peso(Math.abs(gap))}</span>`, gap == null ? "no POS day to compare" : `counted ${peso(lastRun.cash_sales)} vs POS ${peso((SD[addDays(lastRun.day, -1)] || { pay: {} }).pay.cash || 0)}`, "") : tile("Cash gap", "—", "needs a cash count", "");
   const bu = y ? boxUsual(yd) : null;
   const boxTile = y ? tile("Cash box, no sale", `${y.cashbox_opens || 0}×`, bu != null ? delta(y.cashbox_opens || 0, bu, `usual ${bu.toFixed(1)}×`) : "yesterday", "") : tile("Cash box, no sale", "—", "no data", "");
-  const nightly = ITEMS.filter(i => i.nightly), lc = Store.lastCount("coke-zero"), draft = S.draft, counted = draft ? Object.keys(draft.lines).length : 0;
-  const countTile = tile("Count", counted ? `${counted}/${nightly.length}` : lc ? esc(dayName(lc.day).replace(/^\w+, /, "")) : "none", counted ? "in progress, continue" : lc ? (lc.src === "walk" ? "Cherry's morning count" : "last closing count") : "nothing counted yet", "");
+  const lc = Store.lastCount("coke-zero"), ck = ckProg(), counted = ck.n;
+  const countTile = tile("Count", counted ? `${counted}/${ck.tot}` : lc ? esc(dayName(lc.day).replace(/^\w+, /, "")) : "none", counted ? "in progress, continue" : lc ? (lc.src === "walk" ? "Cherry's morning count" : "last count") : "nothing counted yet", "");
   const tiles = `<div class="grid2">${runTile}${gapTile}${boxTile}${countTile}</div>`;
   /* needs attention */
   const openT = S.tickets.filter(t => t.status !== "done"), high = openT.filter(t => t.priority === "high");
