@@ -251,7 +251,7 @@ function rcSave() { const total = rc.total !== "" && rc.total != null ? parseFlo
   if (rc.edit) { const r = S.receipts.find(x => x.id === rc.edit);   /* v0.29: the office adds the items to a photo-only delivery (same id, the server replaces the lines) */
     if (r) Object.assign(r, { day, supplier: rc.supplier, total, amount: rc.pay_mode === "paid_now" ? total : null, pay_mode: rc.pay_mode || null, pay_source: rc.pay_mode === "paid_now" ? rc.pay_source || "store_fund" : null, invoice: (rc.invoice || "").trim() || null, location: loc, synced: false,
       lines: rc.lines.map(l => ylRcLine(l, rc.kind)) });
-    rc = null; save(); toast(r ? "Items added." : "That receipt is gone — reload."); go("#/receive"); return; }
+    const back = rc.back || "#/receive"; rc = null; save(); toast(r ? (back === "#/records" ? "Delivery corrected." : "Items added.") : "That receipt is gone — reload."); go(back); return; }
   const dupOf = typeof rcDupOf === "function" ? rcDupOf(rc.supplier, rc.invoice, null) : null;   /* v0.46: one invoice is entered once (the database refuses it too) */
   if (dupOf) return toast(`Invoice ${(rc.invoice || "").trim()} from ${rc.supplier} is already in (${dupOf}). Not saved twice.`);
   const photoOnly = !rc.lines.length;
@@ -458,6 +458,7 @@ function render() {
     case "cash": html = viewCash(); break;
     case "walk": html = seg[1] ? viewWalkForm() : viewWalk(); break;
     case "transfers": html = viewTransfers(); break;
+    case "records": html = viewRecords(seg[1], seg[2]); break;   /* v0.48 (migration 073): the Admin officer and the owners correct or delete the stores' entries */
     case "order": html = viewOrder(); break;                 /* v0.12: order today (lead), approval and bills (office) */
     case "approve": html = viewApprove(); break;
     case "bills": html = viewBills(); break;

@@ -218,10 +218,12 @@ function itSheetHTML() {
     ${step(4, "Stock rules", "")}${inp("it-par", `Par (${esc(cnt)})`, s.par, 'inputmode="decimal"')}${sel("it-sup", "Main supplier", SUPPLIERS.slice().sort(), s.supplier, "None")}${inp("it-brand", "Brand", s.brand)}<div></div></div>
     <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="it-exp" ${exp ? "checked" : ""} onchange="itSheet.expiry=this.checked" style="width:20px;height:20px"> Track expiry dates <span class="tiny mut">(asked when a delivery is received)</span></label>
     <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="it-night" ${s.nightly ? "checked" : ""} style="width:20px;height:20px"> Counted every night</label>
-    ${s.code ? `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="it-active" checked style="width:20px;height:20px"> Still in use (untick to hide it)</label>` : ""}
+    ${s.code ? `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="it-active" checked style="width:20px;height:20px"> Still in use</label>
+      <button class="btn ghost danger full" onclick="itRemove()">${s.sure ? "Yes, remove it from this store" : "Remove this item"}</button><div class="tiny mut" style="margin-top:4px">It leaves the stock list, the count and the order list of this store. Old counts and deliveries stay.</div>` : ""}
     <div class="tiny mut" style="margin-top:6px">Example: olives — measured in g, counted as can, one can holds 3,000 g, bought as case of 6.</div>
     <div style="display:flex;gap:8px;margin-top:12px"><button class="btn primary" style="flex:1" onclick="itSave()" ${itBusy ? "disabled" : ""}>${itBusy ? "Saving…" : "Save"}</button><button class="btn ghost" onclick="itSheet=null;render()">Close</button></div></div></div>`;
 }
+function itRemove() { if (!itSheet.sure) { itRead(); itSheet.sure = true; return render(); } const e = document.getElementById("it-active"); if (e) e.checked = false; itSave(); }   /* v0.48: the same as unticking "Still in use", as a button */
 async function itSave() {
   itRead();
   const v = id => { const e = document.getElementById(id); return e ? (e.type === "checkbox" ? e.checked : e.value.trim()) : ""; };

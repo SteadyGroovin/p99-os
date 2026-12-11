@@ -120,8 +120,8 @@ function viewStock() {
     ${["lead", "master"].includes(role()) ? `<button class="btn ${REORDER.some(r => r.order_now) ? "primary" : ""}" onclick="go('#/order')">${ic("list", "sm")}Order today${REORDER.filter(r => r.order_now).length ? ` <span class="bdg" style="position:static;margin-left:6px">${REORDER.filter(r => r.order_now).length}</span>` : ""}</button>` : ""}
     <button class="btn" onclick="go('#/receive')">${ic("package", "sm")}Receive</button>
     ${["lead", "master", "officer"].includes(role()) && szMissing() > 0 ? `<button class="btn" onclick="go('#/sizes')">${ic("grid-01", "sm")}Pack sizes <span class="bdg" style="position:static;margin-left:6px">${szMissing()}</span></button>` : ""}
-    <button class="btn" onclick="go('#/transfers')">${ic("package", "sm")}Stock in / out${trWait.length ? ` <span class="bdg" style="position:static;margin-left:6px">${trWait.length}</span>` : ""}</button></div>`
-    + (trWait.length ? `<div class="alert warn" style="margin-top:8px">⇄ ${trWait.length} transfer${trWait.length > 1 ? "s" : ""} waiting for your confirmation — <a href="#/transfers">open</a></div>` : "");
+    <button class="btn" onclick="go('#/transfers')">${ic("package", "sm")}Pull-outs${trWait.length ? ` <span class="bdg" style="position:static;margin-left:6px">${trWait.length}</span>` : ""}</button>${typeof recOK === "function" && recOK() ? `<button class="btn" onclick="go('#/records')">${ic("list", "sm")}Records</button>` : ""}</div>`
+    + (trWait.length ? `<div class="alert warn" style="margin-top:8px">⇄ ${trWait.length} pull-out${trWait.length > 1 ? "s" : ""} waiting for your confirmation — <a href="#/transfers">open</a></div>` : "");
   const tiles = `<div class="grid2">
     ${tile("Below par", `${below.length}<span class="small mut"> / ${counted.length}</span>`, below.length ? (negs.length ? chip("bad", `${negs.length} to check`) : below.some(L => L.st.k === "out") ? chip("bad", `${below.filter(L => L.st.k === "out").length} out`) : chip("warn", "reorder")) + ` <span class="mut">of counted</span>` : counted.length ? chip("ok", "all at par") : `<span class="mut">nothing counted yet</span>`, "")}
     ${tile("Last count", last ? esc(dayName(last.day)) : "—", `${skAge(last)}${last && last.seed ? skSeed(true) : ""}${last && last.src === "walk" ? ' <span class="chip info">Cherry\'s morning count</span>' : ""}`, "")}
@@ -326,7 +326,7 @@ function viewReceive() {
   const steps = [[!!rc.supplier, rc.kind === "pullout" ? "From" : "Supplier"], [rc.lines.length > 0, "Items"], [totOk && !!rc.pay_mode, "Money"], [rc.kind === "pullout" || !!rc.photo, "Photo"]];
   const todo = desk && !rc.edit ? skToItemise() : [];
   const queue = todo.length ? `<section class="card"><h2>Add the items <span class="tiny mut">${todo.length} saved with only a photo</span></h2><div class="list">${todo.slice(0, 12).map(r => `<button class="row tap" onclick="skRcEdit('${r.id}')"><div class="main"><div class="name">${esc(r.supplier || "—")} · ${esc(dayName(r.day))}</div><div class="meta">${r.total != null ? peso(r.total) + " · " : ""}${r.pay_mode === "bill" ? "bill" : "paid now"}${r.invoice ? " · " + esc(r.invoice) : ""}</div></div>${r.photo ? thumb(r.photo) : ""}<span class="chip warn"><i class="dot"></i>items</span></button>`).join("")}</div></section>` : "";
-  return shell(rc.edit ? "Add the items" : "Receive", rc.edit ? `${esc(rc.supplier || "")} · ${esc(dayName(rc.day))}` : dayLong(today()), `${queue}
+  return shell(rc.edit ? rc.back ? "Edit delivery" : "Add the items" : "Receive", rc.edit ? `${esc(rc.supplier || "")} · ${esc(dayName(rc.day))}` : dayLong(today()), `${queue}
     ${rc.edit && rc.photo ? `<div>${thumb(rc.photo, "big")}</div><div class="tiny mut">${skReaderOn() ? "Let the app read the photo, or type what it shows" : "Type what the photo shows"}, then save. The total and payment stay as the store entered them; correct them if the paper says otherwise.</div>${skReadCard()}` : ""}
     <ol class="rsteps">${steps.map(([ok, l], i) => `<li class="${ok ? "ok" : ""}"><span>${ok ? "✓" : i + 1}</span><em class="rl">${l}</em></li>`).join("")}</ol>
     ${rc.edit ? "" : `<div class="seg">${RECEIPT_KINDS.map(([k, l]) => `<button class="btn ${rc.kind === k ? "on" : ""}" onclick="${k === "pullout" ? "rc.kind='pullout';render()" : `rc.kind='${k}';rc.supplier='';rc.po=null;rc.pay_mode=${k === "purchase" ? "'paid_now'" : "null"};render()`}">${esc(l.split(" (")[0])}</button>`).join("")}</div>
@@ -354,13 +354,13 @@ function viewReceive() {
           : rc.pay_mode === "bill" ? `<div class="tiny mut" style="margin-top:4px">Goes into the ${esc(skRunLabel(today()))} run of ${esc(rc.supplier || "the supplier")}. Keep the paper with today's unpaid receipts.</div>` : ""}</div></section>
     ${rc.kind !== "pullout" && !(skReaderOn() && !rc.edit) ? `<div>${photoPick(rc.kind === "purchase" ? "Photo of the receipt (required)" : "Photo of the invoice or goods (required)", "rc.photo=id;render()", rc.photo)}${thumb(rc.photo, "big")}</div>` : ""}
     <div class="bottom-act"><button class="btn primary full" ${need.length ? "disabled" : ""} onclick="rcSave()">${rc.lines.length ? `Save · ${rc.lines.length} line${rc.lines.length === 1 ? "" : "s"}` : rc.kind === "delivery" && rc.photo ? "Save · photo only" : "Save · 0 lines"}${totOk ? " · " + peso(parseFloat(rc.total)) : ""}</button></div>
-    ${need.length ? `<div class="tiny mut" style="text-align:center">Needed: ${need.join(", ")}.</div>` : ""}${padHTML()}`, { back: rc.edit ? "#/receive" : role() === "crew" ? "#/today" : "#/stock" });
+    ${need.length ? `<div class="tiny mut" style="text-align:center">Needed: ${need.join(", ")}.</div>` : ""}${padHTML()}`, { back: rc.edit ? rc.back || "#/receive" : role() === "crew" ? "#/today" : "#/stock" });
 }
 /* v0.29 quick receipt: deliveries saved with only a photo wait here until the office types the items */
 function skDesk() { return role() === "master" || (typeof officeLogin === "function" && officeLogin()) || (typeof officerLogin === "function" && officerLogin()); }
 function skToItemise() { return (S.receipts || []).filter(r => r.kind === "delivery" && !(r.lines || []).length).sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0); }
 function skRcEdit(id) { const r = (S.receipts || []).find(x => x.id === id); if (!r) return;
-  rc = { edit: id, kind: r.kind, supplier: r.supplier || "", lines: (r.lines || []).map(l => { const m = /^([\d.]+) × ([\d.]+) /.exec(l.text || "");   /* v0.31: lines saved before have only qty and price */
+  rc = { edit: id, kind: r.kind, supplier: r.supplier || "", lines: (r.lines || []).map(l0 => { const l = ylUndo(l0); const m = /^([\d.]+) × ([\d.]+) /.exec(l.text || "");   /* v0.31: lines saved before have only qty and price */
       const it = Store.item(l.item), alts = padAlt(it), pk = m ? alts.findIndex(a => (l.text || "").indexOf(` ${altLabel(it, a)} on invoice`) > 0) : -1, f = pk >= 0 ? alts[pk].per / it.per : 1;   /* v0.32: the pack the line came in is read back from its text */
       const inv = m ? Math.round(m[1] * m[2] * f * 1e4) / 1e4 : l.qty;
       return Object.assign({ outer: m ? m[1] : String(l.qty), inside: m ? m[2] : "1", insideAuto: false, pk: pk >= 0 ? pk : null, amt: l.price != null && l.qty ? String(Math.round(l.price * inv * 100) / 100) : "", counted: true, gotEdited: !!m && inv !== l.qty }, l); }), photo: r.photo || null, amount: "", total: r.total != null ? String(r.total) : r.amount != null ? String(r.amount) : "", invoice: r.invoice || "", pay_mode: r.pay_mode || (r.amount != null ? "paid_now" : null), pay_source: r.pay_source || "store_fund", po: r.po || null, location: r.location || skStore(), day: r.day };
@@ -372,10 +372,10 @@ function skPullout() {   /* v0.13.1: stock from the storage room or another stor
   const seg = `<div class="seg">${RECEIPT_KINDS.map(([k, l]) => `<button class="btn ${rc.kind === k ? "on" : ""}" onclick="${k === "pullout" ? "rc.kind='pullout';render()" : `rc.kind='${k}';rc.supplier='';rc.po=null;rc.pay_mode=${k === "purchase" ? "'paid_now'" : "null"};render()`}">${esc(l.split(" (")[0])}</button>`).join("")}</div>`;
   const rows = waiting.map(t => `<button class="row tap" onclick="go('#/transfer/${t.id}')"><div class="main"><div class="name">From ${esc(locName(t.from))} · ${esc(dayName(t.day))}</div><div class="meta">${t.lines.map(l => `${fmt(l.released)} ${esc((Store.item(l.item) || {}).unit || "")} ${esc((Store.item(l.item) || { name: l.item }).name)}`).join(" · ")}</div></div><span class="chip warn"><i class="dot"></i>confirm</span></button>`).join("");
   return shell("Receive", dayLong(today()), `${seg}
-    <div class="alert info">A pull-out is stock that comes from the storage room or another store. Both sides record it: the one who sends and the one who receives. Differences are flagged.</div>
+    <div class="alert info">A pull-out is stock you take from the storage room or from another store. From another store, that store confirms it too.</div>
     <section class="card"><h2>Waiting for you to confirm <span class="tiny mut">${waiting.length}</span></h2>${rows ? `<div class="list">${rows}</div>` : `<div class="mut small">Nothing was released to ${esc(locName(here))} yet. If the stock is already here, record the pull-out below.</div>`}</section>
-    <button class="btn primary full" onclick="trStart('receive','STO','${here}')">Record a pull-out</button>
-    <div class="tiny mut" style="text-align:center">All transfers: Stock → Stock in / out</div>`, { back: role() === "crew" ? "#/today" : "#/stock" });
+    <button class="btn primary full" onclick="trStart('receive','STO','${here === "STO" ? "" : here}')">Record a pull-out</button>
+    <div class="tiny mut" style="text-align:center">All pull-outs: Stock → Pull-outs</div>`, { back: role() === "crew" ? "#/today" : "#/stock" });
 }
 function skRunLabel(d) { const day = +String(d).slice(8, 10), m = new Date(d + "T00:00:00").toLocaleString("en-PH", { month: "short" }); return day <= 15 ? `1–15 ${m}` : `16–end ${m}`; }
 
@@ -626,31 +626,42 @@ function ylRcLine(l, kind) {
   const it = Store.item(l.item); out.qty = Math.round(l.qty * y * 1e4) / 1e4; if (l.price != null) out.price = l.price / y;
   out.text = `${l.text ? l.text + " · " : ""}${fmt(l.qty)} ${it.unit} whole, usable ${ylPct(y)} = ${fmt(out.qty)} ${it.unit}`; return out; }
 
+/* v0.48: a saved line of a fruit with a yield holds the usable part; opening it again goes back to the whole weight, or saving would take the yield off twice */
+function ylUndo(l) { const m = /(?:^| · )([\d.,]+) \S+ whole, usable \d+ % = /.exec(l.text || ""); const whole = m ? parseFloat(m[1].replace(/,/g, "")) : 0; if (!(whole > 0) || !(l.qty > 0)) return l;
+  return Object.assign({}, l, { qty: whole, price: l.price != null ? l.price * l.qty / whole : l.price, text: l.text.slice(0, m.index) || null }); }
+/* v0.48: bananas are peeled one by one when needed, so nobody can weigh "the usable part"; the peels go in their own bin and can be weighed. Usable = whole − waste. */
+const ylByWaste = () => YL.mode ? YL.mode === "waste" : /banana/i.test(((YL.items.find(x => x.code === YL.pick) || {}).name) || "");
+const ylNum = id => parseFloat(String(($(id) || {}).value || "").replace(/,/g, "."));
+function ylPick(code) { YL.pick = code; YL.mode = null; render(); }
+function ylMode(m) { const w = $("#ylw").value, n = $("#yln").value; YL.mode = m; render(); $("#ylw").value = w; $("#yln").value = n; }
 function ylSave() {
-  const code = $("#ylit").value, whole = parseFloat(String($("#ylw").value).replace(",", ".")), usable = parseFloat(String($("#ylu").value).replace(",", ".")), note = $("#yln").value.trim();
-  if (!code) return toast("Pick the item."); if (!(whole > 0) || !(usable > 0)) return toast("Type both weights in grams."); if (usable > whole) return toast("The usable part cannot weigh more than the whole.");
+  const code = $("#ylit").value, whole = parseFloat(String($("#ylw").value).replace(",", ".")), second = ylNum("#ylu"), waste = ylByWaste(), usable = waste ? Math.round((whole - second) * 10) / 10 : second; let note = $("#yln").value.trim();
+  if (!code) return toast("Pick the item."); if (!(whole > 0) || !(second > 0)) return toast("Type both weights in grams."); if (waste && !(usable > 0)) return toast("The peels cannot weigh as much as the whole fruit."); if (waste) note = `peels ${fmt(second)} g${note ? " · " + note : ""}`; if (usable > whole) return toast("The usable part cannot weigh more than the whole.");
   YL.busy = true; render();
   sb.rpc("os_yield_save", { p: { store: skStore(), code, whole, usable, note } }).then(({ data, error }) => { YL.busy = false;
     if (error) { toast(error.message); render(); return; }
     YL.pick = code; toast(`Saved: ${ylPct(usable / whole)} · yield now ${ylPct(data.yield)} (${data.tests} weighing${data.tests > 1 ? "s" : ""})`); ylLoad(true); render(); }); }
-function ylLive() { const w = parseFloat(String($("#ylw").value).replace(",", ".")), u = parseFloat(String($("#ylu").value).replace(",", ".")); const el = $("#ylpct"); if (!el) return;
+function ylLive() { const w = ylNum("#ylw"), s = ylNum("#ylu"), bw = ylByWaste(), u = bw && w > 0 && s > 0 ? w - s : s; const el = $("#ylpct"); if (!el) return;
+  if (bw && w > 0 && s >= w) { el.innerHTML = `<span class="band-bad">the peels weigh as much as the whole fruit</span>`; return; }
   el.innerHTML = w > 0 && u > 0 ? (u > w ? `<span class="band-bad">usable is more than the whole</span>` : `<b class="num">${ylPct(u / w)}</b> usable · ${fmt(Math.round(w - u))} g waste`) : `<span class="mut">type both weights</span>`; }
 function viewYield() {
   ylLoad(); const canSave = role() === "master" || role() === "officer" || role() === "lead";
   const its = YL.items.slice().sort((a, b) => (a.yield == null) - (b.yield == null) || a.name.localeCompare(b.name));
   const open = YL.pick; const done = its.filter(x => x.yield != null).length;
   const opts = its.map(x => `<option value="${esc(x.code)}" ${x.code === open ? "selected" : ""}>${esc(x.name)}${x.yield != null ? " · " + ylPct(x.yield) : ""}</option>`).join("");
-  const form = canSave ? `<section class="card"><h2>Weigh one</h2>
-    <div class="field"><label>Item</label><select class="in" id="ylit"><option value="">— choose —</option>${opts}</select></div>
-    <div class="ylw"><div class="field"><label>1. Whole, as delivered (g)</label><input class="in num" id="ylw" inputmode="decimal" placeholder="e.g. 10000" oninput="ylLive()"></div>
-    <div class="field"><label>2. Usable, ready for the food (g)</label><input class="in num" id="ylu" inputmode="decimal" placeholder="e.g. 5200" oninput="ylLive()"></div></div>
+  const bw = ylByWaste();
+  const form = canSave ? `<section class="card ylf"><h2>Weigh one</h2>
+    <div class="field"><label>Item</label><select class="in" id="ylit" onchange="ylPick(this.value)"><option value="">— choose —</option>${opts}</select></div>
+    <div class="field"><label>What can you weigh?</label><div class="seg"><button class="btn ${bw ? "" : "on"}" onclick="ylMode('use')">The part we use</button><button class="btn ${bw ? "on" : ""}" onclick="ylMode('waste')">The peels</button></div></div>
+    <div class="ylw"><div class="field"><label>1. Whole fruit, with the skin (g)</label><input class="in num" id="ylw" inputmode="decimal" placeholder="e.g. 10000" oninput="ylLive()"></div>
+    <div class="field"><label>${bw ? "2. Only the peels, without the bin (g)" : "2. Usable, ready for the food (g)"}</label><input class="in num" id="ylu" inputmode="decimal" placeholder="${bw ? "e.g. 3500" : "e.g. 5200"}" oninput="ylLive()"></div></div>
     <div class="small" id="ylpct"><span class="mut">type both weights</span></div>
-    <div class="field"><label>Note</label><input class="in" id="yln" placeholder="e.g. ripe Carabao mango, peeled and seeded"></div>
+    <div class="field"><label>Note</label><input class="in" id="yln" placeholder="${bw ? "e.g. lakatan, ripe" : "e.g. ripe Carabao mango, peeled and seeded"}"></div>
     <button class="btn primary full" ${YL.busy ? "disabled" : ""} onclick="ylSave()">${YL.busy ? "Saving…" : "Save the weighing"}</button></section>` : "";
   const rows = its.map(x => { const t = x.tests || [];
     return `<details class="card ylrow" ${x.code === open ? "open" : ""}><summary><div class="main"><div class="name">${esc(x.name)}</div><div class="meta">${t.length ? `${t.length} weighing${t.length > 1 ? "s" : ""} · last ${esc(dayName(String(t[0].at).slice(0, 10)))}` : "not weighed yet"}</div></div>${x.yield != null ? `<b class="num ylv">${ylPct(x.yield)}</b>` : `<span class="chip">no yield</span>`}</summary>
       ${t.length ? `<table class="t"><thead><tr><th>Day</th><th class="n">Whole g</th><th class="n">Usable g</th><th class="n">Yield</th></tr></thead><tbody>${t.map(w => `<tr><td>${esc(dayName(String(w.at).slice(0, 10)))}<div class="tiny mut">${esc(w.store || "")}${w.note ? " · " + esc(w.note) : ""}</div></td><td class="n num">${fmt(+w.whole)}</td><td class="n num">${fmt(+w.usable)}</td><td class="n num">${ylPct(w.usable / w.whole)}</td></tr>`).join("")}</tbody></table><div class="tiny mut">The yield is the average of the last three weighings in any store.</div>` : `<div class="small mut">Weigh it once whole and once ready for the food.</div>`}</details>`; }).join("");
-  const how = `<section class="card"><h2>How to weigh</h2><ol class="ylhow"><li>Weigh the fruit as it came, with skin and seeds. Write the grams in 1.</li><li>Prepare it the way the kitchen does: peel, seed, trim. Weigh only what goes into the food. Write it in 2.</li><li>Do it on three different deliveries. The app uses the average.</li></ol>
+  const how = `<section class="card"><h2>How to weigh</h2>${bw ? `<ol class="ylhow"><li>Before the shift, weigh the bananas the staff will use, with the skin. Write the grams in 1.</li><li>Start with an empty peel bin. Put only the peels of these bananas in it.</li><li>When they are used up, weigh the peels without the bin. Write it in 2. The app works out the part we use.</li><li>Do it on three different days. The app uses the average.</li></ol>` : `<ol class="ylhow"><li>Weigh the fruit as it came, with skin and seeds. Write the grams in 1.</li><li>Prepare it the way the kitchen does: peel, seed, trim. Weigh only what goes into the food. Write it in 2.</li><li>Do it on three different deliveries. The app uses the average.</li></ol>`}
     <div class="tiny mut">With a yield, Receive puts the usable part into stock (10 kg mango at 50 % = 5 kg) and its true price per kg. Count asks for the usable weight, plus whole fruit that is not peeled yet.</div></section>`;
   const body = YL.state === "loading" || YL.state === "idle" ? `<div class="card mut small">Loading…</div>` : YL.state === "fail" ? `<div class="alert bad">Could not load the yields: ${esc(YL.err || "")}</div>` : form + `<h2 class="sec">${done} of ${its.length} weighed</h2>` + rows + how;
   return shell("Yield", `${esc(skStoreName())} · fruit and veg: usable part of what we buy`, body, { back: "#/stock" });
