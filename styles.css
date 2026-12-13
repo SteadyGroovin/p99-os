@@ -607,3 +607,44 @@ button.cn-tl:hover{background:var(--surf2)}
 .p-child-l{color:var(--mut); margin-right:4px}
 .pmx tr.p-grp th, .itbl tr.p-grp td{padding-top:14px; font-size:12px; font-weight:600; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; background:none; border-bottom:0; cursor:default}
 .pm-c.opt{background:transparent; box-shadow:inset 0 0 0 1.5px var(--line2); }
+
+/* ---------- v0.49: Buy, the purchaser's home (buy-v2.js) and the one-tap store sheet. Colour = meaning: orange order, amber count, mint storage, blue set-up; each store keeps its Papers colour ---------- */
+.storechip{display:inline-flex; align-items:center; gap:6px; border-color:var(--c,var(--line))}
+.storechip i,.stdot,.bydot i,.bymix i{width:9px; height:9px; border-radius:50%; background:var(--c,var(--n400)); display:inline-block; flex:none}
+.strow{gap:10px; border-left:4px solid var(--c,var(--line)); padding-left:10px} .strow.on{background:var(--surf2)}
+.bytiles{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px}
+@media (min-width:900px){ .bytiles{grid-template-columns:repeat(4,1fr)} }
+.bytile{display:flex; flex-direction:column; align-items:flex-start; gap:0; text-align:left; border:1px solid var(--line); border-top:5px solid var(--tc); background:var(--surf); color:inherit; border-radius:var(--r-card); padding:9px 12px; font:inherit; cursor:pointer}
+.bytile .lab{font-size:12px; font-weight:700} .bytile .val{font-family:var(--fd); font-size:24px; line-height:30px} .bytile .tiny{color:var(--mut)}
+.bytile.order{--tc:var(--brand500); --tb:var(--brand50)} .bytile.count{--tc:var(--amber); --tb:var(--y50)} .bytile.storage{--tc:var(--mint); --tb:var(--g50)} .bytile.nosup{--tc:var(--electric); --tb:var(--b50)}
+.bytile.on{background:var(--tb); border-color:var(--tc)}
+:root[data-theme="dark"] .bytile.on{background:color-mix(in srgb, var(--tc) 18%, var(--surf))}
+.byh{display:flex; align-items:center; justify-content:space-between; margin:14px 0 8px} .byh h2{margin:0}
+.bysup{padding:0; overflow:hidden; margin-bottom:8px}
+.byhead{display:flex; align-items:center; gap:10px; width:100%; border:0; background:none; color:inherit; font:inherit; text-align:left; padding:11px 14px; cursor:pointer}
+.byhead .main,.byitem .main,.bysetrow .main,.byrow .main{flex:1; min-width:0}
+.bysup.on > .byhead .chev{transform:rotate(90deg)}
+.byn{font-family:var(--fd); font-size:15px; background:var(--surf2); border-radius:999px; padding:2px 10px}
+.bymixes,.bychips{display:flex; flex-wrap:wrap; gap:4px 6px; margin-top:4px}
+.bymix{display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; border:1px solid color-mix(in srgb, var(--c) 45%, transparent); background:color-mix(in srgb, var(--c) 10%, transparent); color:inherit; border-radius:999px; padding:1px 8px; font-family:inherit}
+.bymix.tap{cursor:pointer; padding:4px 10px}
+.bystore{border-left:5px solid var(--c); background:color-mix(in srgb, var(--c) 5%, transparent)}
+.bysup .bystore + .bystore{border-top:1px solid var(--line)}
+.bystorehead{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px}
+.bytoggle{border:0; background:none; color:inherit; font:inherit; padding:0; cursor:pointer; display:flex; align-items:center; gap:8px}
+.byitem{display:flex; align-items:center; gap:10px; padding:7px 12px; border-top:1px solid var(--line)}
+.byitem .name{font-weight:600} .byitem .meta{font-size:12px; color:var(--mut)}
+.bysg{text-align:right; white-space:nowrap} .bysg b{display:block}
+.byspare{color:var(--ok); font-weight:700}
+.bymore{width:100%; border:0; border-top:1px solid var(--line); background:none; color:var(--info); font:inherit; font-weight:600; padding:9px; cursor:pointer}
+.bydot{display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:700}
+.byset{border-left:5px solid var(--electric)}
+.bysetrow{display:flex; align-items:center; gap:10px; width:100%; border:0; border-top:1px solid var(--line); background:none; color:inherit; font:inherit; text-align:left; padding:10px 0}
+.byset h2 + .bysetrow{border-top:0} .bysetrow.tap{cursor:pointer} .bysetrow .name{font-weight:600} .bysetrow .meta{font-size:12px; color:var(--mut)}
+.bybar{height:8px; border-radius:999px; background:var(--surf2); overflow:hidden; margin:6px 0} .bybar i{display:block; height:100%; background:var(--electric)}
+.bystrip{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:8px}
+.bycard{display:flex; flex-direction:column; align-items:flex-start; gap:1px; text-align:left; border:1px solid var(--line); border-top:5px solid var(--c); background:var(--surf); color:inherit; font:inherit; border-radius:var(--r-card); padding:8px 10px; cursor:pointer}
+.byc-name{font-weight:700; font-size:13px} .byc-n{font-family:var(--fd); font-size:20px; line-height:26px} .bycard .chip{margin-top:4px}
+.byrow{display:flex; align-items:center; gap:10px; width:100%; text-align:left; font:inherit; color:inherit; cursor:pointer}
+.byrow .name{font-weight:600} .byrow .meta{font-size:12px; color:var(--mut)}
+.wrap.two > section.card.byset:not(.qa):not(.hero2){column-span:all}   /* the set-up card spans both columns of the two-column Today layout */

@@ -19,7 +19,7 @@ const officerLogin = () => window.DB_ROLE === "officer";   /* v0.23 (migration 0
 const MODULES = [
   ["sales", "Sales", "#/sales", "cash", "Till"], ["cash", "Cash count", "#/cash", "cash", "Till"], ["walk", "Morning run", "#/walk", "sun", "Till"],
   ["stock", "Stock", "#/stock", "grid", "Inventory"], ["count", "Count", "#/count", "grid", "Inventory"], ["receive", "Receive", "#/receive", "box", "Inventory"], ["transfers", "Pull-outs", "#/transfers", "box", "Inventory"], ["variance", "Variance", "#/variance", "grid", "Inventory"], ["yield", "Yield", "#/yield", "grid", "Inventory"], ["records", "Records", "#/records", "list", "Inventory"], ["minimums", "Minimums", "#/minimums", "grid", "Inventory"],
-  ["order", "Order", "#/order", "coins", "Buying"], ["approve", "Approve", "#/approve", "check", "Buying"], ["bills", "Bills", "#/bills", "coins", "Buying"], ["payables", "Payables", "#/payables", "coins", "Buying"], ["purchases", "Purchases", "#/purchases", "coins", "Buying"], ["suppliers", "Suppliers", "#/suppliers", "coins", "Buying"],
+  ["buy", "Buy", "#/buy", "coins", "Buying"], ["order", "Order", "#/order", "coins", "Buying"], ["approve", "Approve", "#/approve", "check", "Buying"], ["bills", "Bills", "#/bills", "coins", "Buying"], ["payables", "Payables", "#/payables", "coins", "Buying"], ["purchases", "Purchases", "#/purchases", "coins", "Buying"], ["suppliers", "Suppliers", "#/suppliers", "coins", "Buying"],
   ["overview", "Overview", "#/overview", "finance", "Money"], ["fund", "Office cash", "#/fund", "finance", "Money"], ["spend", "Expense", "#/spend", "coins", "Money"], ["money", "Store funds", "#/money", "finance", "Money"], ["finance", "P&L", "#/finance", "finance", "Money"], ["books", "Month close", "#/books", "finance", "Money"], ["accounts", "Accounts", "#/accounts", "finance", "Money"],
   ["tasks", "Tasks", "#/tasks", "list", "Team"], ["questions", "Questions", "#/questions", "list", "Team"], ["report", "Tickets", "#/report", "alert", "Team"], ["clean", "Clean", "#/clean", "check", "Team"], ["logins", "Logins", "#/logins", "dots", "Team"],
   ["papers", "Papers", "#/papers", "list", "Office"], ["contracts", "Contracts", "#/contracts", "list", "Office"], ["companies", "Companies", "#/companies", "list", "Office"],
@@ -53,6 +53,7 @@ function canOpen(s0) {
   /* v0.23 (Stefan, 15 Nov: Hannah gets inventory, buying and the team): every store and D'Mall Storage, the all-stores stock, Papers. v0.23.2 (16 Nov): plus the morning run and the cash count (migration 040). Not sales, funds, bills, approving or roles. v0.23.3 (16 Nov, migration 043): plus recipes */
   if (r === "owner") return ["", "overview", "more", "settings", "who", "password", "modules"].includes(s0);   /* v0.37 (migration 062): Mike watches, one read-only page */
   if (s0 === "overview") return m;
+  if (s0 === "buy") return m || r === "officer";   /* v0.49: the order list across every store; it is the officer's home, the owners open it from the menu */
   if (s0 === "logins") return m || r === "officer";   /* v0.30: Hannah creates and resets the store logins (edge function store-login) */
   if (r === "officer") return ["", "today", "walk", "cash", "stock", "stock-all", "count", "receive", "receipts", "transfers", "transfer", "records", "variance", "minimums", "items", "item", "sizes", "yield", "order", "suppliers", "supplier", "recipes", "recipe", "tasks", "task", "report", "clean", "papers", "companies", "questions", "more", "settings", "who", "password", "modules"].includes(s0);
   if (s0 === "records") return m;   /* v0.48 (migration 073): plus the Admin officer, above */
@@ -129,25 +130,29 @@ function homeStripHTML() {
 
 /* ---------- stores: tick the stores included, pick where new records go ---------- */
 let stSheet = null;
+/* v0.49 (Stefan, 13 Dec: "whether the store switcher actually makes sense or if it's too much hassle"): one tap switches the store.
+   Before: tick the stores to include, pick "record here", Done (four taps), and the tick only filtered the Tasks board.
+   A store login is locked to its own store (db.js), so it gets no chip. The chip carries the store's colour (the Papers colours). */
+const stCol = c => typeof papCol === "function" ? papCol(c) : "#94A3B8";
 function storeChip() {
-  const c = storeCfg(), n = c.on.length;
-  return `<button class="storechip" onclick="stSheet=JSON.parse(JSON.stringify(storeCfg()));render()" aria-label="Stores">${esc(c.rec)}${n > 1 ? ` <small>+${n - 1}</small>` : ""}</button>`;
+  if (["lead", "crew"].includes(role())) return "";
+  const c = storeCfg();
+  return `<button class="storechip" style="--c:${esc(stCol(c.rec))}" onclick="stSheet=true;render()" aria-label="Store: ${esc(c.rec)}. Tap to change"><i></i>${esc(c.rec)}</button>`;
 }
 function storeSheetHTML() {
   if (!stSheet) return "";
-  /* v0.23.6 (migration 046): D'Mall Storage and Head Office have their own stock lists; the owners, the office and the Admin officer can record into them */
-  const all = (S.locations || []).filter(l => l.active !== false && (l.kind === "store" || (role() !== "lead" && ["storage", "office"].includes(l.kind))));
-  return `<div class="sheet-bg" onclick="if(event.target===this){stSheet=null;render()}"><div class="sheet stsheet"><h2>Stores</h2>
-    <div class="tiny mut" style="margin-bottom:8px">Tick the stores to include. Pick one to record into.</div>
-    <div class="list">${all.map(l => { const on = stSheet.on.includes(l.code); return `<div class="row"><label style="display:flex;gap:10px;align-items:center;flex:1"><input type="checkbox" ${on ? "checked" : ""} onchange="stTick('${l.code}',this.checked)" style="width:22px;height:22px"><span class="main"><span class="name">${esc(l.name)}</span><span class="meta"> ${esc(l.code)}</span></span></label>
-      ${on ? `<button class="chip ${stSheet.rec === l.code ? "info" : ""}" onclick="stSheet.rec='${l.code}';render()">${stSheet.rec === l.code ? "recording here" : "record here"}</button>` : ""}</div>`; }).join("")}</div>
-    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn primary" style="flex:1" onclick="stSave()">Done</button><button class="btn ghost" onclick="stSheet=null;render()">Cancel</button></div></div></div>`;
+  /* v0.23.6 (migration 046): D'Mall Storage has its own stock list; the owners, the office and the Admin officer can work in it */
+  const all = (S.locations || []).filter(l => l.active !== false && (l.kind === "store" || (role() !== "lead" && ["storage", "office"].includes(l.kind)))), cur = curStore();
+  return `<div class="sheet-bg" onclick="if(event.target===this){stSheet=null;render()}"><div class="sheet stsheet"><h2>Store</h2>
+    <div class="tiny mut" style="margin-bottom:8px">Tap the store you want to work in.</div>
+    <div class="list">${all.map(l => `<button class="row tap strow${l.code === cur ? " on" : ""}" style="--c:${esc(stCol(l.code))}" onclick="stPick('${esc(l.code)}')"><i class="stdot"></i><span class="main"><span class="name">${esc(l.name)}</span><span class="meta"> ${esc(l.code)}</span></span>${l.code === cur ? chip("info", "here now") : ""}</button>`).join("")}</div>
+    <div style="margin-top:12px"><button class="btn ghost full" onclick="stSheet=null;render()">Cancel</button></div></div></div>`;
 }
-function stTick(code, on) { const s = stSheet; s.on = on ? [...new Set(s.on.concat(code))] : s.on.filter(c => c !== code); if (!s.on.length) s.on = [code]; if (!s.on.includes(s.rec)) s.rec = s.on[0]; render(); }
-function stSave() {
-  const before = curStore(); try { localStorage.setItem(STORE_KEY, JSON.stringify(stSheet)); } catch (e) { }
-  stSheet = null;
-  if (before !== curStore()) { toast("Switching to " + curStore() + "…"); setTimeout(() => location.reload(), 300); } else render();
+function stPick(code) {
+  const before = curStore(); stSheet = null;
+  if (code === before) return render();
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ on: [code], rec: code })); } catch (e) { }
+  toast("Switching to " + code + "…"); setTimeout(() => location.reload(), 300);
 }
 
 /* ---------- "+" : record something from any screen ---------- */
@@ -159,7 +164,7 @@ function plusActions() {
 /* ---------- Settings (behind the name badge) ---------- */
 function viewSettings() {   /* v0.19.6: the whole settings section, reached from the account button; one line per entry */
   const p = me(); const rows = SETUP.filter(s => canOpen(subHref(s))).map(s => [s[0], s[2], `go('${s[1]}')`])
-    .concat([["Stores shown", `${storesOn().join(", ")} · recording into ${curStore()}`, "stSheet=JSON.parse(JSON.stringify(storeCfg()));render()"], ["Device", "theme, order alerts, sync state, sign out", "go('#/more')"], ["Password", "change the password of this login", "go('#/password')"]]);
+    .concat([["Store", `working in ${curStore()}`, "stSheet=true;render()"], ["Device", "theme, order alerts, sync state, sign out", "go('#/more')"], ["Password", "change the password of this login", "go('#/password')"]]);
   /* v0.27.1 (Stefan, 16 Nov: "the UI looks very small … very, very tiny"): big tappable rows instead of the compact item table */
   return shell("Settings", p ? esc(p.name || p.short) : "", `<section class="card flinks">${rows.map(([n, m, h]) => `<button class="row tap" onclick="${h}"><div class="main"><div class="name">${esc(n)}</div><div class="meta">${esc(m)}</div></div><span class="chev">${ic("chevron-right")}</span></button>`).join("")}</section>`, { back: "#/today" });
 }

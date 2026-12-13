@@ -445,6 +445,7 @@ function render() {
     case "count": html = seg[1] === "summary" ? viewCountSummary() : seg[1] === "sheet" ? viewCountSheet(null) : seg[1] ? viewCountSheet(seg[1]) : viewCount(); break;   /* v0.45: the count sheet (Hannah, 9 Dec) */
     case "yield": html = viewYield(); break;   /* v0.45 (migration 071): fruit and veg yield */
     case "stock": html = viewStock(); break;
+    case "buy": html = viewBuy(); break;   /* v0.49: the purchaser's home, every store (buy-v2.js) */
     case "stock-all": html = viewStockAll(); break;   /* v0.20.0: every store per item code (group-v2.js) */
     case "receipts": html = viewReceipts(); break;
     case "receive": html = viewReceive(); break;
@@ -493,7 +494,7 @@ function render() {
     case "questions": html = viewQuestions(); break;   /* v0.28: open questions answered in the app (questions-v2.js, migration 052) */      /* v0.23: permits, lease and rent per place (papers-v2.js) */
     default: html = role() === "walk" ? viewWalk() : viewToday();
   }
-  if ((seg[0] || "today") === "today" && typeof homeStripHTML === "function") html = html.replace(/<main class="wrap( two)?">/, m => m + homeStripHTML());   /* v0.26.0: the main tag may carry "two" */   /* v0.17: Home = quick actions + what needs attention, then the day */
+  if ((seg[0] || "today") === "today" && typeof homeStripHTML === "function" && role() !== "officer") html = html.replace(/<main class="wrap( two)?">/, m => m + homeStripHTML());   /* v0.26.0: the main tag may carry "two" */   /* v0.17: Home = quick actions + what needs attention, then the day */
   const sbTop = ($(".sidebar") || {}).scrollTop || 0;   /* v0.26.1 (Stefan, 16 Nov: "not really able to open all categories"): every redraw rebuilt the menu at the top, so a background reload threw the iPad drawer back up mid-scroll; keep its place */
   $("#app").innerHTML = html;
   const sbNew = $(".sidebar"); if (sbNew && sbTop) sbNew.scrollTop = sbTop;
