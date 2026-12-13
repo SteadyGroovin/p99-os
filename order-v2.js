@@ -19,6 +19,7 @@ function odQty(r) { const k = odKey(r.supplier || "", r.item); if (odEdit[k] != 
   if (it && it.sizeUnknown) return r.order_now ? 1 : 0;   /* v0.36: the size of one pack is unknown, so the suggestion (in grams) is not a pack count */
   return r.suggest != null ? r.suggest : 0; }
 const odStale = r => r.order_now && (r.count_age == null || +r.count_age > 10);   /* v0.36: a level from a count older than 10 days is a guess: count first (same rule as the alerts) */
+const odStd = r => typeof stdHas === "function" && !!stdHas(curStore(), r.item);   /* v0.51 (migration 078): comes every day, no order (standing-v2.js) */
 function odOpenFor(item) { return (S.orders || []).filter(o => (o.status === "approved" || o.status === "requested" || o.status === "draft") && o.lines.some(l => l.item === item)); }
 
 async function odRefresh() { if (typeof Sync !== "undefined" && Sync.reload) { await Sync.reload(); toast("Levels refreshed."); } }
@@ -29,7 +30,7 @@ async function odRefresh() { if (typeof Sync !== "undefined" && Sync.reload) { a
 const odCanSend = () => ["master", "officer"].includes(role());
 function odHannah() { const ps = typeof tkPeople === "function" ? tkPeople() : []; return (ps.find(p => /hannah/i.test(p.name || "") || /hannah/i.test(p.short || "")) || {}).id || "hannah"; }   /* person.app_key 'hannah' */
 function odTell(sup) {
-  const rs = REORDER.filter(r => (r.supplier || "") === sup && odItem(r) && (odAll || r.order_now));
+  const rs = REORDER.filter(r => (r.supplier || "") === sup && odItem(r) && !odStd(r) && (odAll || r.order_now));
   const lines = rs.map(r => { const it = odItem(r); const left = odLeft(r); return `${it.name}: ${left == null ? "not counted" : left < 0 ? "out" : odQ(left) + " " + it.unit + " left"}`; });
   const at = nowISO(); const me = typeof tkMe === "function" ? tkMe() : S.me;
   S.tasks = S.tasks || [];
@@ -39,8 +40,8 @@ function odTell(sup) {
 }
 function viewOrder() {
   const r0 = role(); if (!["lead", "master", "officer"].includes(r0)) return shell("Order", "", `<div class="alert info">Hannah orders for every store. Tell her what you need.</div>`, { back: "#/stock" });
-  bpStyle();
-  const rows = REORDER.filter(r => odItem(r) && (odAll || r.order_now));
+  bpStyle(); if (typeof stdLoad === "function") stdLoad();
+  const rows = REORDER.filter(r => odItem(r) && !odStd(r) && (odAll || r.order_now));
   const groups = {}; rows.forEach(r => { const g = r.supplier || ""; (groups[g] = groups[g] || []).push(r); });
   const uncounted = REORDER.filter(r => r.status === "not counted yet").length;
   const sups = Object.keys(groups).sort((a, b) => !a ? 1 : !b ? -1 : Math.min(...groups[a].map(r => r.cover == null ? 99 : r.cover)) - Math.min(...groups[b].map(r => r.cover == null ? 99 : r.cover)));
@@ -63,12 +64,13 @@ function viewOrder() {
     ${odCanSend() ? `<div class="alert info">The list shows what drops under its reorder point before the next delivery can arrive. Quantities are in the unit you buy. Change them with − and +, then send per supplier. Check the storage room first.</div>`
       : `<div class="alert info"><b>Hannah orders for every store.</b> This is what the app thinks you need from your counts. Something urgent, or missing here? Tap <b>Tell Hannah</b>.</div>`}
     ${uncounted ? `<div class="tiny mut">${uncounted} item${uncounted === 1 ? "" : "s"} not counted yet: count them once so they can show up here.</div>` : ""}
-    <div class="chips" style="margin:8px 0"><button class="chip ${odAll ? "" : "info"}" onclick="odAll=false;render()">Due now (${REORDER.filter(r => r.order_now).length})</button><button class="chip ${odAll ? "info" : ""}" onclick="odAll=true;render()">All items</button><button class="chip" onclick="odRefresh()">Refresh levels</button>${canOpen("minimums") ? `<button class="chip" onclick="go('#/minimums')">Minimums</button>` : ""}</div>
+    <div class="chips" style="margin:8px 0"><button class="chip ${odAll ? "" : "info"}" onclick="odAll=false;render()">Due now (${REORDER.filter(r => r.order_now && !odStd(r)).length})</button><button class="chip ${odAll ? "info" : ""}" onclick="odAll=true;render()">All items</button><button class="chip" onclick="odRefresh()">Refresh levels</button>${canOpen("minimums") ? `<button class="chip" onclick="go('#/minimums')">Minimums</button>` : ""}</div>
+    ${typeof stdOrderHTML === "function" ? stdOrderHTML(curStore()) : ""}
     ${sups.length ? sups.map(card).join("") : `<section class="card"><div class="mut">Nothing is due. Everything counted lasts past its next delivery.</div></section>`}
     ${mine.length ? `<section class="card"><h2>Open orders</h2><div class="list">${mine.map(o => `<div class="row"><div class="main"><div class="name">${esc(o.supplier)} ${chip(o.status === "approved" ? "ok" : "warn", o.status === "draft" ? "sending" : o.status === "requested" ? "waiting for Stefan" : "approved")}</div><div class="meta">${esc(dayName(o.day))} · ${o.lines.map(l => `${fmt(l.qty)} ${esc(l.unit || "")} ${esc((Store.item(l.item) || {}).name || l.item)}`).join(" · ")}${o.decision_note ? ` · “${esc(o.decision_note)}”` : ""}</div></div>${odDelBtn(o)}</div>`).join("")}</div><div class="tiny mut" style="margin-top:6px">Receive the delivery with the order: Stock → Receive, pick the supplier, tap the order.</div></section>` : ""}`, { back: "#/stock" });
 }
 function odSend(sup) {
-  const rs = REORDER.filter(r => (r.supplier || "") === sup && odItem(r) && (odAll || r.order_now) && odQty(r) > 0);
+  const rs = REORDER.filter(r => (r.supplier || "") === sup && odItem(r) && !odStd(r) && (odAll || r.order_now) && odQty(r) > 0);
   if (!rs.length) return;
   const info = SUPPLIER_INFO[sup] || {}; const lead = Math.max(...rs.map(r => +r.lead || +info.lead || 1));
   S.orders = S.orders || [];

@@ -31,7 +31,7 @@ async function buyLoad(force) {
 const buyMade = r => /^made here$/i.test(r.supplier || "");
 const buyStale = r => r.count_age == null || r.count_age > 10;
 function buyBucket(r) { return r.spare ? "storage" : buyStale(r) ? "count" : "order"; }
-function buyDue() { return BUY.rows.filter(r => r.order_now && !buyMade(r) && r.store !== "STO"); }
+function buyDue() { return BUY.rows.filter(r => r.order_now && !buyMade(r) && r.store !== "STO" && !(typeof stdHas === "function" && stdHas(r.store, r.code))); }   /* v0.51: daily deliveries are not ordered (standing-v2.js) */
 function buyIn(tab) { const d = buyDue(); return tab === "nosup" ? d.filter(r => !r.supplier) : d.filter(r => buyBucket(r) === tab); }
 const buyStores = () => { const o = ["P99", "BK", "MCC", "DC", "MCBC", "STO"]; return [...new Set(BUY.rows.map(r => r.store))].sort((a, b) => (o.indexOf(a) + 1 || 99) - (o.indexOf(b) + 1 || 99)); };
 
@@ -118,12 +118,13 @@ function viewBuy() {
   const d = today(), p = me();
   if (typeof sb === "undefined") return shell("Buy", "", `<div class="alert info">Sign in to see the order list.</div>`);
   if (BUY.state === "") setTimeout(() => buyLoad(), 0);
+  if (typeof stdLoad === "function") stdLoad();
   if (typeof qLoad === "function" && typeof canOpen === "function" && canOpen("questions")) qLoad();
   const title = `${greet()}${p && p.short ? ", " + esc(p.short) : ""}`, sub = `All stores · ${dayLong(d)}`;
   if (BUY.state === "err") return shell(title, sub, `<div class="alert bad">Could not load the order list: ${esc(BUY.err)}. <button class="btn sm" onclick="buyLoad(true)">Try again</button></div>${buyTasksHTML()}`);
   if (BUY.state !== "ok") return shell(title, sub, `<section class="card"><div class="mut small">Loading every store…</div></section>`);
   const tiles = `<div class="bytiles">${BUY_TABS.map(([k, l, s]) => `<button class="bytile ${k}${BUY.tab === k ? " on" : ""}" onclick="buyTab('${k}')"><span class="lab">${l}</span><span class="val num">${buyIn(k).length}</span><span class="tiny">${s}</span></button>`).join("")}</div>`;
   const head = { order: "To order, by supplier", count: "Count these first", storage: "Take from storage", nosup: "No supplier yet" }[BUY.tab];
-  return shell(title, sub, `${typeof pushNudge === "function" ? pushNudge() : ""}${tiles}${buySetupHTML()}
+  return shell(title, sub, `${typeof pushNudge === "function" ? pushNudge() : ""}${tiles}${typeof stdBuyHTML === "function" ? stdBuyHTML() : ""}${buySetupHTML()}
     <div class="byh"><h2>${head}</h2><button class="btn ghost sm" onclick="buyLoad(true)">Refresh</button></div>${buyListHTML()}${buyStripHTML()}${buyTasksHTML()}`);
 }
