@@ -1,4 +1,7 @@
-/* fund-v2.js — v0.46.0 (2026-12-09, migration 072): Cherry's money screens for the Sunday 13 Dec launch.
+/* v0.50.0 (2026-12-13, migration 077; Stefan: Cherry has an expense box, a reserve the team calls "the vault" and a supplier fund; "we really have history,
+   which is transparent enough ... we don't really have logs right now"): six pots, the time and the photo on every movement, counts in the history,
+   and a "Changes" list per pot from money_log (every edit, delete and start, with who, when, before and after). History reaches back to the start.
+   fund-v2.js — v0.46.0 (2026-12-09, migration 072): Cherry's money screens for the Sunday 13 Dec launch.
    Review: reports/2026-12-09-cherry-money-launch-review.md. Stefan, 9 Dec: "Yes, build them". Goal: more information, far less work.
    Payables (#/payables): the 1–15, 16–end or whole-month payables run of every store in one table, laid out like her PAYABLES
      summary sheet (supplier × store, paid, open, pay date). Print and CSV. Data: os_bills_office (order-v2.js bpLoad).
@@ -9,8 +12,9 @@
      which pot, photo. Saved straight to the database as a purchase (receipt kind 'other', paid now), so a refusal shows at once. */
 
 const FD = { state: "idle", data: null, err: "", at: 0, pot: "office_fund", range: "run", form: null, sp: null, last: null };
-const FD_POTS = [["office_fund", "Office fund", "the office cash box"], ["vault", "Vault", "the morning run cash"], ["bank", "Bank", ""], ["gcash", "GCash", ""]];
-const FD_FROM = [["stefan", "Stefan"], ["mike", "Mike"], ["vault", "Vault"], ["bank", "Bank"], ["gcash", "GCash"], ["office_fund", "Office fund"], ["store_fund", "Store cash"]];
+const FD_POTS = [["office_fund", "Expense box", "daily buying"], ["reserve", "Reserve", "the vault: change and emergency cash"], ["supplier_fund", "Supplier fund", "money for supplier bills"],
+  ["vault", "Main vault", "store cash from the morning run"], ["bank", "Bank", ""], ["gcash", "GCash", ""]];
+const FD_FROM = [["stefan", "Stefan"], ["mike", "Mike"], ["office_fund", "Expense box"], ["reserve", "Reserve"], ["supplier_fund", "Supplier fund"], ["vault", "Main vault"], ["bank", "Bank"], ["gcash", "GCash"], ["store_fund", "Store cash"]];
 const FD_STORES = [["MCC", "My Crepes Cafe"], ["DC", "Dragon Crepe"], ["MCBC", "Beach Club"], ["BK", "Burger Kong"], ["P99", "Pizza 99"], ["HO", "Office"]];
 const fdPotName = k => (FD_POTS.find(p => p[0] === k) || FD_FROM.find(p => p[0] === k) || [k, k])[1];
 const fdStoreName = k => (FD_STORES.find(s => s[0] === k) || [k, k])[1];
@@ -35,13 +39,21 @@ async function fdLoad(force) {
   FD.state = "loading";
   try {
     if (fdDev()) { if (!FD.data) FD.data = await fetch("dev-fund.json").then(r => r.json()); }
-    else { const r = await sb.rpc("os_fund_ledger", { p_days: 92 }); if (r.error) throw r.error; FD.data = r.data; }
+    else { const r = await sb.rpc("os_fund_ledger", { p_days: 400 }); if (r.error) throw r.error; FD.data = r.data; }
     FD.state = "ok"; FD.err = ""; FD.at = Date.now();
   } catch (x) { FD.state = "fail"; FD.err = x.message || String(x); }
   if (/^#\/(fund|spend)/.test(location.hash)) render();
 }
 const fdPot = k => ((FD.data && FD.data.pots) || []).find(p => p.party === k) || { party: k };
 const fdRows = k => ((FD.data && FD.data.rows) || []).filter(r => !k || r.party === k);
+const fdTime = at => { if (!at) return ""; const d = new Date(at); return isNaN(d) ? "" : d.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" }); };
+async function fdPhoto(path) {
+  if (!path || fdDev()) return toast("No photo on the test page.");
+  if (/^https?:/.test(path)) return window.open(path, "_blank");
+  const r = await sb.storage.from("photos").createSignedUrl(path, 600);
+  if (r.error || !r.data) return toast("Could not open the photo.");
+  window.open(r.data.signedUrl, "_blank");
+}
 
 /* the photo goes to the bucket first; the record carries its path */
 async function fdPhotoPath(id) {
@@ -80,9 +92,17 @@ function viewFund() {
   const where = {}; out.forEach(r => { const k = r.kind === "out" ? "To " + fdPotName(r.other || "") : r.kind === "bill" ? "Supplier bills" : "Purchases · " + fdStoreName(r.store); where[k] = (where[k] || 0) - +r.amount; });
   const first = rows[rows.length - 1], startBal = p.as_of != null && first && first.bal != null ? fdR(+first.bal - +first.amount) : null;
   const kindL = { in: "In", out: "Out", spent: "Bought", bill: "Bill paid", run: "Morning run" };
-  const list = rows.slice(0, 300).map(r => `<tr><td class="mut">${esc(dayName(r.day))}</td><td>${esc(kindL[r.kind] || r.kind)}${r.kind === "in" ? " from " + esc(fdPotName(r.other)) : r.kind === "out" ? " to " + esc(fdPotName(r.other)) : ""}<div class="tiny mut">${esc(r.what || "")}${r.by ? " · " + esc(r.by) : ""}</div></td>
+  const counts = fdRange(((FD.data && FD.data.counts) || []).filter(c => c.party === FD.pot)).map(c => ({ ...c, kind: "count" }));
+  const hist = rows.concat(counts).sort((a, b) => (b.day + (b.at || "")).localeCompare(a.day + (a.at || "")));
+  const list = hist.slice(0, 500).map(r => r.kind === "count"
+    ? `<tr style="background:var(--tint,#f3f6fa)"><td class="mut">${esc(dayName(r.day))}<div class="tiny">${fdTime(r.at)}</div></td><td>Counted ${fdP(+r.counted)}${r.expected != null ? (fdR(+r.counted - +r.expected) === 0 ? " " + chip("ok", "matches") : " " + chip("bad", (+r.counted > +r.expected ? "over " : "short ") + fdP(Math.abs(fdR(+r.counted - +r.expected))))) : ""}<div class="tiny mut">${esc(r.note || "")}${r.by ? (r.note ? " · " : "") + esc(r.by) : ""}</div></td><td></td><td></td><td></td><td class="n mut">${r.expected != null ? "app " + fdP(+r.expected) : ""}</td></tr>`
+    : `<tr><td class="mut">${esc(dayName(r.day))}<div class="tiny">${fdTime(r.at)}</div></td><td>${esc(kindL[r.kind] || r.kind)}${r.kind === "in" ? " from " + esc(fdPotName(r.other)) : r.kind === "out" ? " to " + esc(fdPotName(r.other)) : ""}${r.method && r.kind !== "run" ? ` <span class="tiny mut">${esc(r.method)}</span>` : ""}<div class="tiny mut">${esc(r.what || "")}${r.by ? " · " + esc(r.by) : ""}${r.photo ? ` · <a href="#" onclick="fdPhoto('${esc(r.photo)}');return false">photo</a>` : ""}</div></td>
     <td class="mut">${esc(r.store || "")}</td><td class="n fd-in">${+r.amount > 0 ? fdP(+r.amount) : ""}</td><td class="n fd-out">${+r.amount < 0 ? fdP(-r.amount) : ""}</td><td class="n">${p.as_of != null && r.bal != null ? fdP(+r.bal) : ""}</td></tr>`).join("");
-  const rngs = [["today", "Today"], ["week", "7 days"], ["run", "This half-month"], ["d30", "30 days"], ["all", "3 months"]];
+  const actL = { edit: "Changed", delete: "Deleted", start: "Start set" }, kndL = { receipt: "purchase or bill", money_move: "money move", opening: "start", count: "count" };
+  const logs = fdRange(((FD.data && FD.data.log) || []).filter(l => (l.pots || []).includes(FD.pot)).map(l => ({ ...l, day: String(l.at).slice(0, 10) })));
+  const logHtml = logs.map(l => `<tr><td class="mut">${esc(dayName(l.day))}<div class="tiny">${fdTime(l.at)}</div></td><td>${esc(actL[l.action] || l.action)} · ${esc(kndL[l.kind] || l.kind)}${l.store ? " · " + esc(fdStoreName(l.store)) : ""}<div class="tiny mut">${esc(l.what || "")}</div></td>
+    <td class="n">${l.before != null ? fdP(+l.before) : "—"} → ${l.after != null ? fdP(+l.after) : l.action === "delete" ? "deleted" : "—"}</td><td>${esc(l.by || "")}</td></tr>`).join("");
+  const rngs = [["today", "Today"], ["week", "7 days"], ["run", "This half-month"], ["d30", "30 days"], ["all", "Since start"]];
   const f = FD.form;
   return shell("Office cash", "every pot, where the money came from", FD_PRINT + `
     <div class="fd-print-head"><h2>${esc(fdPotName(FD.pot))} · ${esc((rngs.find(x => x[0] === FD.range) || [])[1] || "")} · printed ${esc(dayName(today()))}</h2></div>
@@ -97,11 +117,14 @@ function viewFund() {
         ${startBal != null ? `<tr><td>At the start</td><td class="n">${fdP(startBal)}</td></tr>` : ""}
         <tr><td>Money in</td><td class="n fd-in">${fdP(sumIn)}</td></tr>${Object.entries(src).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td class="tiny mut" style="padding-left:20px">from ${esc(k)}</td><td class="n tiny mut">${fdP(v)}</td></tr>`).join("")}
         <tr><td>Money out</td><td class="n fd-out">${fdP(sumOut)}</td></tr>${Object.entries(where).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td class="tiny mut" style="padding-left:20px">${esc(k)}</td><td class="n tiny mut">${fdP(v)}</td></tr>`).join("")}
-        ${p.as_of != null ? `<tr class="tot"><td>Should be in it now</td><td class="n">${fdP(+p.balance)}</td></tr>` : `<tr><td colspan="2" class="tiny mut">No start yet, so no balance. Count the pot on Sunday; Stefan sets the start from the count.</td></tr>`}
+        ${p.as_of != null ? `<tr class="tot"><td>Should be in it now</td><td class="n">${fdP(+p.balance)}</td></tr>` : `<tr><td colspan="2" class="tiny mut">No start yet, so no balance. Count the pot; Stefan sets the start from the count.</td></tr>`}
       </tbody></table></div></section>
-    <section class="card"><h2>Every peso <span class="tiny mut">${rows.length}</span></h2>
-      ${rows.length ? `<div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>Day</th><th>What</th><th>Store</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th></tr></thead><tbody>${list}</tbody></table></div>` : `<div class="mut small">Nothing in this period.</div>`}
-      <div class="no-print" style="display:flex;gap:8px;margin-top:10px"><button class="btn" onclick="window.print()">Print</button><button class="btn" onclick="fdExport()">CSV</button><button class="btn ghost" onclick="fdLoad(true)">Refresh</button></div></section>`, { back: "#/today" });
+    <section class="card"><h2>Every peso <span class="tiny mut">${rows.length}${counts.length ? " · " + counts.length + " count" + (counts.length === 1 ? "" : "s") : ""}</span></h2>
+      ${hist.length ? `<div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>Day</th><th>What</th><th>Store</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th></tr></thead><tbody>${list}</tbody></table></div>` : `<div class="mut small">Nothing in this period.</div>`}
+      <div class="no-print" style="display:flex;gap:8px;margin-top:10px"><button class="btn" onclick="window.print()">Print</button><button class="btn" onclick="fdExport()">CSV</button><button class="btn ghost" onclick="fdLoad(true)">Refresh</button></div></section>
+    <section class="card"><h2>Changes <span class="tiny mut">${logs.length}</span></h2>
+      <div class="tiny mut" style="margin-bottom:8px">Every edit or delete of a record in this pot, and every start set, with who and when. Nobody can change this list.</div>
+      ${logs.length ? `<div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>When</th><th>What</th><th class="n">Amount</th><th>By</th></tr></thead><tbody>${logHtml}</tbody></table></div>` : `<div class="mut small">No changes in this period.</div>`}</section>`, { back: "#/today" });
 }
 function fdStart(kind) {
   const p = fdPot(FD.pot);
@@ -154,8 +177,8 @@ function fdDevAdd(f, amount) {   /* the dev page has no database: keep the recor
   d.rows.unshift({ party: f.pot, day: f.day, kind: f.kind, amount: sign * amount, other: f.kind === "in" ? f.from : f.to, store: "HO", what: f.note, by: "dev", bal: p.balance });
 }
 function fdExport() {
-  const rows = [["Date", "Pot", "What", "From / to", "Store", "In", "Out", "Balance", "By"]];
-  fdRange(fdRows(FD.pot)).slice().reverse().forEach(r => rows.push([r.day, fdPotName(r.party), r.what || r.kind, r.other ? fdPotName(r.other) : "", r.store || "",
+  const rows = [["Date", "Time", "Pot", "What", "From / to", "Store", "In", "Out", "Balance", "By"]];
+  fdRange(fdRows(FD.pot)).slice().reverse().forEach(r => rows.push([r.day, fdTime(r.at), fdPotName(r.party), r.what || r.kind, r.other ? fdPotName(r.other) : "", r.store || "",
     +r.amount > 0 ? fdR(+r.amount) : "", +r.amount < 0 ? fdR(-r.amount) : "", r.bal == null ? "" : fdR(+r.bal), r.by || ""]));
   fdCsv(`office-cash-${FD.pot}-${today()}.csv`, rows);
 }
@@ -284,7 +307,7 @@ function bpPaySheet(ids) {
   const L = ids.map(k => bpRows().find(b => b.id === k)).filter(Boolean), sum = fdR(L.reduce((a, b) => a + (+b.total || 0), 0));
   const d = document.createElement("div"); d.className = "sheet-bg"; d.id = "bp-pay";
   d.innerHTML = `<div class="card" style="max-width:440px;margin:auto;margin-top:12vh" onclick="event.stopPropagation()"><h2>Mark ${L.length} paid · ${fdP(sum)}</h2>
-    <div class="field"><label>Paid from</label><div class="chips" id="bp-pay-from">${[["bank", "Bank"], ["office_fund", "Office fund"], ["vault", "Vault"], ["gcash", "GCash"], ["stefan", "Stefan"], ["mike", "Mike"]].map(([k, l], i) => `<button class="chip ${i === 0 ? "info" : ""}" data-k="${k}" onclick="document.querySelectorAll('#bp-pay-from .chip').forEach(c=>c.classList.remove('info'));this.classList.add('info')">${l}</button>`).join("")}</div></div>
+    <div class="field"><label>Paid from</label><div class="chips" id="bp-pay-from">${[["supplier_fund", "Supplier fund"], ["bank", "Bank"], ["office_fund", "Expense box"], ["reserve", "Reserve"], ["vault", "Main vault"], ["gcash", "GCash"], ["stefan", "Stefan"], ["mike", "Mike"]].map(([k, l], i) => `<button class="chip ${i === 0 ? "info" : ""}" data-k="${k}" onclick="document.querySelectorAll('#bp-pay-from .chip').forEach(c=>c.classList.remove('info'));this.classList.add('info')">${l}</button>`).join("")}</div></div>
     <div class="field"><label>Paid on</label><input class="in" type="date" id="bp-pay-day" max="${today()}" value="${today()}"></div>
     <div class="field"><label>Note</label><input class="in" id="bp-pay-note" placeholder="e.g. BDO transfer ref, check no."></div>
     <div style="display:flex;gap:8px"><button class="btn primary" style="flex:1" onclick="bpPayDo()">Mark paid</button><button class="btn ghost" onclick="document.getElementById('bp-pay').remove()">Cancel</button></div></div>`;
@@ -292,7 +315,7 @@ function bpPaySheet(ids) {
 }
 function bpPayDo() {
   const d = document.getElementById("bp-pay"); if (!d) return; const ids = JSON.parse(d.dataset.ids || "[]");
-  const from = (document.querySelector("#bp-pay-from .chip.info") || {}).dataset ? document.querySelector("#bp-pay-from .chip.info").dataset.k : "bank";
+  const from = (document.querySelector("#bp-pay-from .chip.info") || {}).dataset ? document.querySelector("#bp-pay-from .chip.info").dataset.k : "supplier_fund";
   const on = document.getElementById("bp-pay-day").value || today(), note = document.getElementById("bp-pay-note").value.trim();
   if (on > today()) return toast("Pick a day up to today.");
   S.billPaid = S.billPaid || []; S.billPaid.push({ id: "pay-" + Date.now(), receipts: ids, paid_on: on, note: note || null, from, synced: false });
