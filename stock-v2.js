@@ -22,7 +22,7 @@ function skPerDay(it) { const w = skWeeks(it, 4); return w ? skSum(w) / 28 : nul
 function skLevel(it) {
   const ex = Store.expected(it.id); const s = stockNow(it); const pd = skPerDay(it);
   const st = s == null ? { k: "none", cls: "", label: "not counted" } : s < 0 ? { k: "neg", cls: "bad", label: "recount" } : s <= 0 ? { k: "out", cls: "bad", label: "out" } : it.par && s < it.par ? { k: "low", cls: "warn", label: "below par" } : { k: "ok", cls: "ok", label: "ok" };
-  return { it, ex, s, par: it.par, perDay: pd, cover: pd && s != null && s >= 0 ? s / pd : null, st, seed: !!(ex && ex.base.seed), deducted: !!(ex && ex.value != null) };
+  return { it, ex, s, par: it.par, perDay: pd, cover: pd && s != null && s >= 0 ? s / pd : null, st, seed: !!(ex && ex.base.seed), deducted: !!(ex && (ex.value != null || ex.db)) };
 }
 function skToPar(L) {
   const it = L.it; if (L.s == null || L.s < 0 || !it.par || L.s >= it.par) return null;   /* below zero is a counting or receiving gap, not an order quantity */ const need = it.par - Math.max(0, L.s);
@@ -503,9 +503,14 @@ function viewItem(id) {
     ${tile("Days left", L.cover != null ? L.cover.toFixed(1) : RI && RI.perDay && L.s != null ? `≈${(Math.max(0, L.s) / RI.perDay).toFixed(1)} <span class="sample">guess</span>` : "—", L.perDay ? `${fmt(Math.round(L.perDay * 10) / 10)} ${esc(it.unit)}/day sold · 4 weeks` : it.pos ? `<span class="mut">no sales in 4 weeks</span>` : RI && RI.perDay ? `<span class="mut">recipe guess ${fmt(Math.round(RI.perDay * 100) / 100)} ${esc(it.unit)}/day</span>` : `<span class="mut">needs weighed recipes</span>`, weeks ? spark(weeks) : "")}
     ${tile("Last price", lp ? skP(lp.price) : "—", lp ? `per ${esc(it.unit)} · ${esc(dayName(lp.day))}${pp ? " " + skPriceFlag(id, lp.price, pp) : ""}`  : `<span class="mut">no delivery with a price yet</span>`, "")}
   </div>`;
-  const math = ex ? `<section class="card"><h2>How stock now is worked out</h2><table class="t"><tbody>
+  const math = ex && ex.value == null && ex.db ? `<section class="card"><h2>How stock now is worked out</h2><table class="t"><tbody>
     <tr><td>Last count · ${esc(dayName(ex.base.day))}${ex.base.seed ? " " + skSeed(true) : ""}</td><td class="n num">${fmt(ex.base.qty)}</td></tr>
-    <tr><td>+ received since</td><td class="n num">${fmt(ex.received)}</td></tr>
+    <tr><td>+ deliveries and pull-outs in, − pull-outs out, − recipe use, prep and waste</td><td class="n num">${fmt(L.s - ex.base.qty)}</td></tr>
+    <tr><td><b>= stock now</b></td><td class="n num"><b>${fmt(L.s)} ${esc(it.unit)}</b></td></tr></tbody></table>
+    <div class="tiny mut" style="margin-top:6px">Not sold 1:1 on UTAK. This figure comes from the database: what came in and went out since the count, and what the recipes used for the till's sales. Recipe use is an estimate until the next count.</div></section>`
+  : ex ? `<section class="card"><h2>How stock now is worked out</h2><table class="t"><tbody>
+    <tr><td>Last count · ${esc(dayName(ex.base.day))}${ex.base.seed ? " " + skSeed(true) : ""}</td><td class="n num">${fmt(ex.base.qty)}</td></tr>
+    <tr><td>+ received since (deliveries and pull-outs)</td><td class="n num">${fmt(ex.received)}</td></tr>
     <tr><td>− sold since (UTAK to ${esc(dayName(LAST_DAY))})</td><td class="n num">${ex.sold == null ? `<span class="mut">not deducted</span>` : fmt(ex.sold)}</td></tr>
     <tr><td><b>= ${ex.value != null ? "expected now" : "stock shown"}</b></td><td class="n num"><b>${fmt(L.s)} ${esc(it.unit)}</b></td></tr></tbody></table>
     ${ex.value == null ? `<div class="tiny mut" style="margin-top:6px">Not sold 1:1 on UTAK, so sales are not deducted yet; received since the count (${fmt(ex.received)}) is not added either until recipes exist.</div>` : ""}</section>` : "";
@@ -632,18 +637,23 @@ function ylUndo(l) { const m = /(?:^| · )([\d.,]+) \S+ whole, usable \d+ % = /.
 /* v0.48: bananas are peeled one by one when needed, so nobody can weigh "the usable part"; the peels go in their own bin and can be weighed. Usable = whole − waste. */
 const ylByWaste = () => YL.mode ? YL.mode === "waste" : /banana/i.test(((YL.items.find(x => x.code === YL.pick) || {}).name) || "");
 const ylNum = id => parseFloat(String(($(id) || {}).value || "").replace(/,/g, "."));
+/* v0.49 (Hannah, 13 Dec): 4 of 6 weighings were typed in kilos on a screen that asked for grams. The crew chooses kg or g (kept on the tablet);
+   the app saves grams. No rounding: v0.48 rounded "whole − peels" to one decimal, which in kilos turned 0.53 kg of banana into 0.5 (migration 076). */
+const ylUnit = () => { try { return localStorage.getItem("rocketos_yl_unit") === "g" ? "g" : "kg"; } catch (e) { return "kg"; } };
+const ylG = v => ylUnit() === "kg" ? v * 1000 : v;
+function ylSetUnit(u) { const w = $("#ylw").value, s2 = $("#ylu").value, n = $("#yln").value; try { localStorage.setItem("rocketos_yl_unit", u); } catch (e) { } render(); $("#ylw").value = w; $("#ylu").value = s2; $("#yln").value = n; ylLive(); }
 function ylPick(code) { YL.pick = code; YL.mode = null; render(); }
-function ylMode(m) { const w = $("#ylw").value, n = $("#yln").value; YL.mode = m; render(); $("#ylw").value = w; $("#yln").value = n; }
+function ylMode(m) { const w = $("#ylw").value, n = $("#yln").value; YL.mode = m; render(); $("#ylw").value = w; $("#yln").value = n; ylLive(); }
 function ylSave() {
-  const code = $("#ylit").value, whole = parseFloat(String($("#ylw").value).replace(",", ".")), second = ylNum("#ylu"), waste = ylByWaste(), usable = waste ? Math.round((whole - second) * 10) / 10 : second; let note = $("#yln").value.trim();
-  if (!code) return toast("Pick the item."); if (!(whole > 0) || !(second > 0)) return toast("Type both weights in grams."); if (waste && !(usable > 0)) return toast("The peels cannot weigh as much as the whole fruit."); if (waste) note = `peels ${fmt(second)} g${note ? " · " + note : ""}`; if (usable > whole) return toast("The usable part cannot weigh more than the whole.");
+  const code = $("#ylit").value, wRaw = ylG(ylNum("#ylw")), sRaw = ylG(ylNum("#ylu")), whole = Math.round(wRaw), second = Math.round(sRaw), waste = ylByWaste(), usable = waste ? whole - second : second; let note = $("#yln").value.trim();
+  if (!code) return toast("Pick the item."); if (!(wRaw > 0) || !(sRaw > 0)) return toast("Type both weights."); if (wRaw < 50) return toast(ylUnit() === "g" ? "Under 50 g: did you mean kilos? Tap kg." : "Weigh at least a few pieces (50 g or more)."); if (waste && !(usable > 0)) return toast("The peels cannot weigh as much as the whole fruit."); if (waste) note = `peels ${fmt(second)} g${note ? " · " + note : ""}`; if (usable > whole) return toast("The usable part cannot weigh more than the whole.");
   YL.busy = true; render();
   sb.rpc("os_yield_save", { p: { store: skStore(), code, whole, usable, note } }).then(({ data, error }) => { YL.busy = false;
     if (error) { toast(error.message); render(); return; }
     YL.pick = code; toast(`Saved: ${ylPct(usable / whole)} · yield now ${ylPct(data.yield)} (${data.tests} weighing${data.tests > 1 ? "s" : ""})`); ylLoad(true); render(); }); }
-function ylLive() { const w = ylNum("#ylw"), s = ylNum("#ylu"), bw = ylByWaste(), u = bw && w > 0 && s > 0 ? w - s : s; const el = $("#ylpct"); if (!el) return;
+function ylLive() { const w = ylG(ylNum("#ylw")), s = ylG(ylNum("#ylu")), bw = ylByWaste(), u = bw && w > 0 && s > 0 ? w - s : s; const el = $("#ylpct"); if (!el) return;
   if (bw && w > 0 && s >= w) { el.innerHTML = `<span class="band-bad">the peels weigh as much as the whole fruit</span>`; return; }
-  el.innerHTML = w > 0 && u > 0 ? (u > w ? `<span class="band-bad">usable is more than the whole</span>` : `<b class="num">${ylPct(u / w)}</b> usable · ${fmt(Math.round(w - u))} g waste`) : `<span class="mut">type both weights</span>`; }
+  el.innerHTML = w > 0 && u > 0 ? (u > w ? `<span class="band-bad">usable is more than the whole</span>` : `<b class="num">${ylPct(u / w)}</b> usable · ${ylUnit() === "kg" ? fmt(Math.round(w - u) / 1000) + " kg" : fmt(Math.round(w - u)) + " g"} waste`) : `<span class="mut">type both weights</span>`; }
 function viewYield() {
   ylLoad(); const canSave = role() === "master" || role() === "officer" || role() === "lead";
   const its = YL.items.slice().sort((a, b) => (a.yield == null) - (b.yield == null) || a.name.localeCompare(b.name));
@@ -652,17 +662,21 @@ function viewYield() {
   const bw = ylByWaste();
   const form = canSave ? `<section class="card ylf"><h2>Weigh one</h2>
     <div class="field"><label>Item</label><select class="in" id="ylit" onchange="ylPick(this.value)"><option value="">— choose —</option>${opts}</select></div>
-    <div class="field"><label>What can you weigh?</label><div class="seg"><button class="btn ${bw ? "" : "on"}" onclick="ylMode('use')">The part we use</button><button class="btn ${bw ? "on" : ""}" onclick="ylMode('waste')">The peels</button></div></div>
-    <div class="ylw"><div class="field"><label>1. Whole fruit, with the skin (g)</label><input class="in num" id="ylw" inputmode="decimal" placeholder="e.g. 10000" oninput="ylLive()"></div>
-    <div class="field"><label>${bw ? "2. Only the peels, without the bin (g)" : "2. Usable, ready for the food (g)"}</label><input class="in num" id="ylu" inputmode="decimal" placeholder="${bw ? "e.g. 3500" : "e.g. 5200"}" oninput="ylLive()"></div></div>
+    <div class="field"><label>What can you weigh?</label><div class="seg"><button class="btn ${bw ? "" : "on"}" onclick="ylMode('use')">The part we use</button><button class="btn ${bw ? "on" : ""}" onclick="ylMode('waste')">The peels and trimmings</button></div></div>
+    <div class="field"><label>The scale shows</label><div class="seg">${["kg", "g"].map(u => `<button class="btn ${ylUnit() === u ? "on" : ""}" onclick="ylSetUnit('${u}')">${u === "kg" ? "Kilos (kg)" : "Grams (g)"}</button>`).join("")}</div></div>
+    <div class="ylw"><div class="field"><label>1. Whole, as it came (${ylUnit()})</label><input class="in num" id="ylw" inputmode="decimal" placeholder="${ylUnit() === "kg" ? "e.g. 0.63" : "e.g. 630"}" oninput="ylLive()"></div>
+    <div class="field"><label>${bw ? `2. Only the peels and trimmings (${ylUnit()})` : `2. Usable, ready for the food (${ylUnit()})`}</label><input class="in num" id="ylu" inputmode="decimal" placeholder="${bw ? (ylUnit() === "kg" ? "e.g. 0.1" : "e.g. 100") : (ylUnit() === "kg" ? "e.g. 0.53" : "e.g. 530")}" oninput="ylLive()"></div></div>
     <div class="small" id="ylpct"><span class="mut">type both weights</span></div>
     <div class="field"><label>Note</label><input class="in" id="yln" placeholder="${bw ? "e.g. lakatan, ripe" : "e.g. ripe Carabao mango, peeled and seeded"}"></div>
     <button class="btn primary full" ${YL.busy ? "disabled" : ""} onclick="ylSave()">${YL.busy ? "Saving…" : "Save the weighing"}</button></section>` : "";
   const rows = its.map(x => { const t = x.tests || [];
-    return `<details class="card ylrow" ${x.code === open ? "open" : ""}><summary><div class="main"><div class="name">${esc(x.name)}</div><div class="meta">${t.length ? `${t.length} weighing${t.length > 1 ? "s" : ""} · last ${esc(dayName(String(t[0].at).slice(0, 10)))}` : "not weighed yet"}</div></div>${x.yield != null ? `<b class="num ylv">${ylPct(x.yield)}</b>` : `<span class="chip">no yield</span>`}</summary>
+    return `<details class="card ylrow" ${x.code === open ? "open" : ""}><summary><div class="main"><div class="name">${esc(x.name)}</div><div class="meta">${t.length ? `${t.length} weighing${t.length > 1 ? "s" : ""} · last ${esc(dayName(String(t[0].at).slice(0, 10)))}${t.length < 3 ? ` · <span class="band-warn">weigh ${3 - t.length} more time${3 - t.length > 1 ? "s" : ""}</span>` : String(t[0].at).slice(0, 10) <= addDays(today(), -30) ? ` · <span class="band-warn">weigh again this month</span>` : ""}` : "not weighed yet"}</div></div>${x.yield != null ? `<b class="num ylv">${ylPct(x.yield)}</b>` : `<span class="chip">no yield</span>`}</summary>
       ${t.length ? `<table class="t"><thead><tr><th>Day</th><th class="n">Whole g</th><th class="n">Usable g</th><th class="n">Yield</th></tr></thead><tbody>${t.map(w => `<tr><td>${esc(dayName(String(w.at).slice(0, 10)))}<div class="tiny mut">${esc(w.store || "")}${w.note ? " · " + esc(w.note) : ""}</div></td><td class="n num">${fmt(+w.whole)}</td><td class="n num">${fmt(+w.usable)}</td><td class="n num">${ylPct(w.usable / w.whole)}</td></tr>`).join("")}</tbody></table><div class="tiny mut">The yield is the average of the last three weighings in any store.</div>` : `<div class="small mut">Weigh it once whole and once ready for the food.</div>`}</details>`; }).join("");
-  const how = `<section class="card"><h2>How to weigh</h2>${bw ? `<ol class="ylhow"><li>Before the shift, weigh the bananas the staff will use, with the skin. Write the grams in 1.</li><li>Start with an empty peel bin. Put only the peels of these bananas in it.</li><li>When they are used up, weigh the peels without the bin. Write it in 2. The app works out the part we use.</li><li>Do it on three different days. The app uses the average.</li></ol>` : `<ol class="ylhow"><li>Weigh the fruit as it came, with skin and seeds. Write the grams in 1.</li><li>Prepare it the way the kitchen does: peel, seed, trim. Weigh only what goes into the food. Write it in 2.</li><li>Do it on three different deliveries. The app uses the average.</li></ol>`}
-    <div class="tiny mut">With a yield, Receive puts the usable part into stock (10 kg mango at 50 % = 5 kg) and its true price per kg. Count asks for the usable weight, plus whole fruit that is not peeled yet.</div></section>`;
+  const how = `<section class="card"><h2>How to weigh</h2>
+    <div class="small">You do not need the whole delivery. A few pieces are enough, for example 5 bananas, 3 onions or 1 pineapple.</div>
+    ${bw ? `<ol class="ylhow"><li>Before you prepare them, weigh these few pieces whole. Write it in 1.</li><li>Prepare them as usual, one by one or when an order comes. Put only their peels and trimmings in an empty container.</li><li>When these pieces are used, weigh only the peels and trimmings (take off the weight of the container). Write it in 2.</li></ol>` : `<ol class="ylhow"><li>Weigh a few pieces as they came, with skin and seeds. Write it in 1.</li><li>Prepare them the way the kitchen does: peel, seed, trim. Weigh only what goes into the food. Write it in 2.</li></ol>`}
+    <div class="small"><b>How often:</b> three times on different days at the start. The app uses the average of the last three. After that, once a month, or sooner when the supplier, the variety or the ripeness changes.</div>
+    <div class="tiny mut" style="margin-top:6px">With a yield, Receive puts the usable part into stock (10 kg mango at 50 % = 5 kg) and its true price per kg. Count asks for the usable weight, plus whole fruit that is not peeled yet.</div></section>`;
   const body = YL.state === "loading" || YL.state === "idle" ? `<div class="card mut small">Loading…</div>` : YL.state === "fail" ? `<div class="alert bad">Could not load the yields: ${esc(YL.err || "")}</div>` : form + `<h2 class="sec">${done} of ${its.length} weighed</h2>` + rows + how;
   return shell("Yield", `${esc(skStoreName())} · fruit and veg: usable part of what we buy`, body, { back: "#/stock" });
 }

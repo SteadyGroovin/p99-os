@@ -216,7 +216,7 @@ function submitCount() { const d = S.draft; Object.keys(d.lines).forEach(id => {
   d.note = $("#cnote").value; d.id = "c-" + Date.now(); d.day = today(); d.submitted = nowISO(); d.var = {}; Object.keys(d.lines).forEach(id => { const ex = Store.expected(id); d.var[id] = { expected: ex ? ex.value : null, counted: d.lines[id] }; }); S.counts.push(d); S.draft = null; save(); toast("Count sent."); go(canManage() ? "#/variance" : "#/today"); }
 
 /* ---------- STOCK hub ---------- */
-function stockNow(it) { const ex = Store.expected(it.id); if (!ex) return null; return ex.value != null ? ex.value : ex.base.qty; }
+function stockNow(it) { const ex = Store.expected(it.id); if (!ex) return null; return ex.value != null ? ex.value : ex.db ? ex.db.value : ex.base.qty; }   /* v0.49: database figure for items not sold 1:1 */
 function viewStock_v1() {
   const below = ITEMS.filter(i => { const v = stockNow(i); return v != null && i.par && v < i.par; });
   const row = (name, meta, href, extra = "") => `<button class="row tap" onclick="go('${href}')"><div class="main"><div class="name">${name}</div><div class="meta">${meta}</div></div>${extra}<span class="chev">${ic("chevron-right")}</span></button>`;
@@ -281,7 +281,7 @@ function viewItem_v1(id) {
   const recs = S.receipts.filter(r => r.lines.some(l => l.item === id)).sort((a, b) => a.day < b.day ? 1 : -1).slice(0, 8); const low = s != null && it.par && s < it.par;
   return shell(it.name, `${PLACES.find(p => p.id === it.place).name}${it.supplier ? " · " + esc(it.supplier) : ""}`, `
     <div class="grid2">
-      ${card(kpi("Stock now", s != null ? `${fmt(s)} <span class="small mut">${it.unit}</span>` : "—", ex ? (ex.value != null ? `count ${fmt(ex.base.qty)} + in ${fmt(ex.received)} − sold ${fmt(ex.sold)}${ex.base.seed ? " · seed count" : ""}` : `last count ${dayName(ex.base.day)}${ex.base.seed ? " (seed)" : ""}`) : "never counted", low ? "band-warn" : ""))}
+      ${card(kpi("Stock now", s != null ? `${fmt(s)} <span class="small mut">${it.unit}</span>` : "—", ex ? (ex.value != null ? `count ${fmt(ex.base.qty)} + in ${fmt(ex.received)} − sold ${fmt(ex.sold)}${ex.base.seed ? " · seed count" : ""}` : ex.db ? `count ${dayName(ex.base.day)} + deliveries and pull-outs − recipe use and waste` : `last count ${dayName(ex.base.day)}${ex.base.seed ? " (seed)" : ""}`) : "never counted", low ? "band-warn" : ""))}
       ${card(kpi("Par", fmt(it.par), low ? chip("warn", "below par") : "ok"))}
       ${card(kpi("Days of cover", cover != null ? cover.toFixed(1) : "—", perDay ? `${perDay.toFixed(1)} ${it.unit}/day sold (UTAK, 4 weeks)` : it.pos ? "no sales yet" : "needs recipes"))}
       ${card(kpi("Last price", prices.length ? peso(prices[prices.length - 1].price) : "—", prices.length ? `per ${it.unit} · ${dayName(prices[prices.length - 1].day)}` : "no delivery with a price yet"))}
