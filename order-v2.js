@@ -122,7 +122,7 @@ function apDecide(id, decision) {
    Dev page and offline: falls back to the selected store's bills from os_load (MONEY). */
 const BP = { all: null, at: 0, loading: false, err: null, store: "all", photos: {}, queue: null, pos: 0, differ: false,
   open: {}, allOpen: false, done: {}, differId: null };   /* v0.39: bills open in place in the list (open), "Show every bill open" (allOpen), checked this visit stay in To check (done) */
-const BP_STORE = { P99: "Pizza 99", BK: "Burger Kong", DC: "Dragon Crepe", MCC: "My Crepes Cafe", MCBC: "Beach Club", STO: "Storage" };
+const BP_STORE = { P99: "Pizza 99", BK: "Burger Kong", DC: "Dragon Crepe", MCC: "My Crepes Cafe", MCBC: "Beach Club", STO: "Storage", HO: "Office" };   /* v0.50.1: office expenses and bills (Stefan, 13 Dec) */
 const bpLive = () => typeof sb !== "undefined" && sb.rpc && !(window.OS_LOADED && window.OS_LOADED.dev);
 const bpItemsText = b => (b.items || []).map(i => `${i.qty} ${i.unit} ${i.name}`).join("; ") || b.lines || b.note || "";
 function bpRows() {                       /* every bill this login may see, in one shape */
