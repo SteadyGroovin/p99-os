@@ -460,6 +460,7 @@ function render() {
     case "cash": html = viewCash(); break;
     case "walk": html = seg[1] ? viewWalkForm() : viewWalk(); break;
     case "transfers": html = viewTransfers(); break;
+    case "d": html = viewDeliveryLink(seg[1], seg[2]); break;   /* v0.52 (migration 079): "Open in app ›" on a ⚠️ delivery post in Slack */
     case "records": html = viewRecords(seg[1], seg[2]); break;   /* v0.48 (migration 073): the Admin officer and the owners correct or delete the stores' entries */
     case "order": html = viewOrder(); break;                 /* v0.12: order today (lead), approval and bills (office) */
     case "approve": html = viewApprove(); break;

@@ -77,3 +77,23 @@ async function recDelete(kind, id) {
   S[col] = S[col].filter(x => x.id !== id); RECS.busy = false; RECS.sure = null; tr = null; save(); toast("Deleted."); RECS.tab = kind; go("#/records");
 }
 const recGone = () => shell("Records", "", `<div class="alert info">This record is gone.</div>`, { back: "#/records" });
+
+/* ---------- v0.52 (2026-12-13, migration 079): "Open in app ›" on a ⚠️ delivery post in Slack: #/d/<delivery id>/<store> ----------
+   Stefan, 13 Dec: one tap from Slack to the fix. The owners and the Admin officer land on the delivery in Records (switching store
+   first if needed); a store login lands on the delivery in Receive, to add the items or correct it. The address is replaced, not
+   added, so Back does not bounce into the link again. */
+function viewDeliveryLink(id, store) {
+  id = decodeURIComponent(id || ""); store = String(store || "").toUpperCase();
+  const r = (S.receipts || []).find(x => x.id === id);
+  const canSwitch = !["lead", "crew"].includes(role()) && typeof curStore === "function";
+  if (!r && store && canSwitch && curStore() !== store && (S.locations || []).some(l => l.code === store)) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ on: [store], rec: store })); } catch (e) { }
+    setTimeout(() => location.reload(), 60);
+    return shell("Delivery", "", `<div class="mut small">Switching to ${esc(store)}…</div>`);
+  }
+  if (!r) return shell("Delivery", "", `<div class="alert info">This delivery is not in ${esc(skStoreName())}'s list. It may have been deleted, or it is older than the app keeps here.</div>`, { back: "#/today" });
+  if (recOK()) { setTimeout(() => location.replace("#/records/receipt/" + encodeURIComponent(id)), 0); return shell("Delivery", "", `<div class="mut small">Opening…</div>`); }
+  if (r.locked) return shell(r.supplier || "Delivery", esc(dayLong(r.day)), `<div class="alert warn">The office has already checked or paid this bill, so it cannot be changed here. Please ask Hannah.</div>`, { back: "#/today" });
+  setTimeout(() => { history.replaceState(null, "", "#/receive"); skRcEdit(id); if ((r.lines || []).length && rc && rc.edit === id) { rc.back = "#/today"; render(); } }, 0);   /* items already in: "Edit delivery"; none: "Add the items" */
+  return shell("Delivery", "", `<div class="mut small">Opening…</div>`);
+}

@@ -53,6 +53,7 @@ function canOpen(s0) {
   /* v0.23 (Stefan, 15 Nov: Hannah gets inventory, buying and the team): every store and D'Mall Storage, the all-stores stock, Papers. v0.23.2 (16 Nov): plus the morning run and the cash count (migration 040). Not sales, funds, bills, approving or roles. v0.23.3 (16 Nov, migration 043): plus recipes */
   if (r === "owner") return ["", "overview", "more", "settings", "who", "password", "modules"].includes(s0);   /* v0.37 (migration 062): Mike watches, one read-only page */
   if (s0 === "overview") return m;
+  if (s0 === "d") return true;   /* v0.52: the Slack link to one delivery; viewDeliveryLink sends each role to the screen it may use */
   if (s0 === "buy") return m || r === "officer";   /* v0.49: the order list across every store; it is the officer's home, the owners open it from the menu */
   if (s0 === "daily") return m || r === "officer" || r === "lead";   /* v0.51 (migration 078): daily deliveries; the officer and the owners change them, a lead reads the own store */
   if (s0 === "logins") return m || r === "officer";   /* v0.30: Hannah creates and resets the store logins (edge function store-login) */
