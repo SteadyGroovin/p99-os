@@ -282,7 +282,7 @@ function viewItem_v1(id) {
   return shell(it.name, `${PLACES.find(p => p.id === it.place).name}${it.supplier ? " · " + esc(it.supplier) : ""}`, `
     <div class="grid2">
       ${card(kpi("Stock now", s != null ? `${fmt(s)} <span class="small mut">${it.unit}</span>` : "—", ex ? (ex.value != null ? `count ${fmt(ex.base.qty)} + in ${fmt(ex.received)} − sold ${fmt(ex.sold)}${ex.base.seed ? " · seed count" : ""}` : ex.db ? `count ${dayName(ex.base.day)} + deliveries and pull-outs − recipe use and waste` : `last count ${dayName(ex.base.day)}${ex.base.seed ? " (seed)" : ""}`) : "never counted", low ? "band-warn" : ""))}
-      ${card(kpi("Par", fmt(it.par), low ? chip("warn", "below par") : "ok"))}
+      ${card(kpi("Fill up to", fmt(it.par), low ? chip("warn", "below fill up") : "ok"))}
       ${card(kpi("Days of cover", cover != null ? cover.toFixed(1) : "—", perDay ? `${perDay.toFixed(1)} ${it.unit}/day sold (UTAK, 4 weeks)` : it.pos ? "no sales yet" : "needs recipes"))}
       ${card(kpi("Last price", prices.length ? peso(prices[prices.length - 1].price) : "—", prices.length ? `per ${it.unit} · ${dayName(prices[prices.length - 1].day)}` : "no delivery with a price yet"))}
     </div>

@@ -215,7 +215,7 @@ function itSheetHTML() {
         <button class="btn ghost danger" onclick="itPackDel(${i})" aria-label="Remove this pack size">${ic("x-close")}</button></div>`).join("")}
       <button class="chip" onclick="itPackAdd()">+ Another pack size</button></div>` : ""}
     ${step(3, "Bought as", "optional")}${sel("it-cu", "Buy unit", IT_BUY, s.case_unit, "Same as counted", true)}${s.case_unit ? inp("it-cq", `One ${esc(s.case_unit)} holds (${esc(cnt)})`, s.case_qty, 'inputmode="decimal"') : "<div></div>"}
-    ${step(4, "Stock rules", "")}${inp("it-par", `Par (${esc(cnt)})`, s.par, 'inputmode="decimal"')}${sel("it-sup", "Main supplier", SUPPLIERS.slice().sort(), s.supplier, "None")}${inp("it-brand", "Brand", s.brand)}<div></div></div>
+    ${step(4, "Stock rules", "")}${inp("it-par", `Fill up to (${esc(cnt)})`, s.par, 'inputmode="decimal"')}${sel("it-sup", "Main supplier", SUPPLIERS.slice().sort(), s.supplier, "None")}${inp("it-brand", "Brand", s.brand)}<div></div></div>
     <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="it-exp" ${exp ? "checked" : ""} onchange="itSheet.expiry=this.checked" style="width:20px;height:20px"> Track expiry dates <span class="tiny mut">(asked when a delivery is received)</span></label>
     <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="it-night" ${s.nightly ? "checked" : ""} style="width:20px;height:20px"> Counted every night</label>
     ${s.code ? `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="it-active" checked style="width:20px;height:20px"> Still in use</label>
@@ -233,7 +233,7 @@ async function itSave() {
   if (!s.category) return toast("Pick a category.");
   if (pq != null && !(pq > 0)) return toast("What one " + pu + " holds: a number above 0.");
   if (cu && !(cq > 0)) return toast("How many " + (pu || s.unit) + " are in one " + cu + "?");
-  if (par != null && !(par >= 0)) return toast("Par: a number.");
+  if (par != null && !(par >= 0)) return toast("Fill up to: a number.");
   const packs = pu ? (s.packs || []).map(a => ({ unit: String(a.unit || "").trim(), qty: num(a.qty) })).filter(a => a.unit || a.qty != null) : [];   /* v0.32: other pack sizes of the same item */
   if (packs.length && !(pq > 0)) return toast("First write what one " + pu + " holds.");
   if (packs.some(a => !a.unit || !(a.qty > 0))) return toast("Other pack size: pick the pack and write what one holds.");

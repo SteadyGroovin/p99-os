@@ -19,10 +19,20 @@ function skWeeks(it, n = 8) {                       // units sold per week (UTAK
   return out;
 }
 function skPerDay(it) { const w = skWeeks(it, 4); return w ? skSum(w) / 28 : null; }
+/* v0.52.2 (Hannah, 14 Dec: "the par level shows the number I entered under Fill up to"): the Stock screens used one level, the old
+   "par", and called an item low as soon as it was under it. Minimums has two: "Order below" puts the item on the order list,
+   "Fill up to" is the level after the delivery. Stock now says the same: low at "Order below" (the level the order list uses,
+   v_reorder.rop: the number set in Minimums, else worked out from the usage); only where there is none, under "Fill up to" as before. */
+let skMinOf = null, skMinMap = null;
+function skMin(it) {   /* "Order below" in the unit the store counts, or null */
+  if (skMinOf !== REORDER) { skMinOf = REORDER; skMinMap = new Map(REORDER.map(r => [r.item, r])); }
+  const r = skMinMap.get(it.id); const v = r ? (r.rop != null ? r.rop : r.min != null ? +r.min : null) : null;
+  return v == null || it.sizeUnknown ? null : v / (it.per || 1);
+}
 function skLevel(it) {
-  const ex = Store.expected(it.id); const s = stockNow(it); const pd = skPerDay(it);
-  const st = s == null ? { k: "none", cls: "", label: "not counted" } : s < 0 ? { k: "neg", cls: "bad", label: "recount" } : s <= 0 ? { k: "out", cls: "bad", label: "out" } : it.par && s < it.par ? { k: "low", cls: "warn", label: "below par" } : { k: "ok", cls: "ok", label: "ok" };
-  return { it, ex, s, par: it.par, perDay: pd, cover: pd && s != null && s >= 0 ? s / pd : null, st, seed: !!(ex && ex.base.seed), deducted: !!(ex && (ex.value != null || ex.db)) };
+  const ex = Store.expected(it.id); const s = stockNow(it); const pd = skPerDay(it); const min = skMin(it);
+  const st = s == null ? { k: "none", cls: "", label: "not counted" } : s < 0 ? { k: "neg", cls: "bad", label: "recount" } : s <= 0 ? { k: "out", cls: "bad", label: "out" } : min != null ? (s <= min ? { k: "low", cls: "warn", label: "order now" } : { k: "ok", cls: "ok", label: "ok" }) : it.par && s < it.par ? { k: "low", cls: "warn", label: "below fill up" } : { k: "ok", cls: "ok", label: "ok" };
+  return { it, ex, s, min, par: it.par, perDay: pd, cover: pd && s != null && s >= 0 ? s / pd : null, st, seed: !!(ex && ex.base.seed), deducted: !!(ex && (ex.value != null || ex.db)) };
 }
 function skToPar(L) {
   const it = L.it; if (L.s == null || L.s < 0 || !it.par || L.s >= it.par) return null;   /* below zero is a counting or receiving gap, not an order quantity */ const need = it.par - Math.max(0, L.s);
@@ -46,7 +56,7 @@ const skVerify = it => it.verify ? ` <span class="sample" data-tt="Pack size|${e
 function skLvl(L) {
   if (L.s == null || !L.par) return `<span class="lvl none" aria-hidden="true"></span>`;
   const w = Math.max(0, Math.min(1, L.s / (L.par * 2))) * 100;
-  return `<span class="lvl" data-tt="${esc(L.it.name)}|${fmt(L.s)} of par ${fmt(L.par)} ${esc(L.it.unit)}" role="img" aria-label="${fmt(L.s)} of par ${fmt(L.par)}"><i style="width:${w.toFixed(1)}%"></i><b></b></span>`;
+  return `<span class="lvl" data-tt="${esc(L.it.name)}|${fmt(L.s)} now, fill up to ${fmt(L.par)} ${esc(L.it.unit)}" role="img" aria-label="${fmt(L.s)} now, fill up to ${fmt(L.par)}"><i style="width:${w.toFixed(1)}%"></i><b></b></span>`;
 }
 
 const skW = () => (window.innerWidth || 640) < 600 ? 360 : 640;   // viewBox width: on a phone the 12 px labels stay readable
@@ -123,7 +133,7 @@ function viewStock() {
     <button class="btn" onclick="go('#/transfers')">${ic("package", "sm")}Pull-outs${trWait.length ? ` <span class="bdg" style="position:static;margin-left:6px">${trWait.length}</span>` : ""}</button>${typeof recOK === "function" && recOK() ? `<button class="btn" onclick="go('#/records')">${ic("list", "sm")}Records</button>` : ""}</div>`
     + (trWait.length ? `<div class="alert warn" style="margin-top:8px">⇄ ${trWait.length} pull-out${trWait.length > 1 ? "s" : ""} waiting for your confirmation — <a href="#/transfers">open</a></div>` : "");
   const tiles = `<div class="grid2">
-    ${tile("Below par", `${below.length}<span class="small mut"> / ${counted.length}</span>`, below.length ? (negs.length ? chip("bad", `${negs.length} to check`) : below.some(L => L.st.k === "out") ? chip("bad", `${below.filter(L => L.st.k === "out").length} out`) : chip("warn", "reorder")) + ` <span class="mut">of counted</span>` : counted.length ? chip("ok", "all at par") : `<span class="mut">nothing counted yet</span>`, "")}
+    ${tile("To order", `${below.length}<span class="small mut"> / ${counted.length}</span>`, below.length ? (negs.length ? chip("bad", `${negs.length} to check`) : below.some(L => L.st.k === "out") ? chip("bad", `${below.filter(L => L.st.k === "out").length} out`) : chip("warn", "reorder")) + ` <span class="mut">of counted</span>` : counted.length ? chip("ok", "nothing to order") : `<span class="mut">nothing counted yet</span>`, "")}
     ${tile("Last count", last ? esc(dayName(last.day)) : "—", `${skAge(last)}${last && last.seed ? skSeed(true) : ""}${last && last.src === "walk" ? ' <span class="chip info">Cherry\'s morning count</span>' : ""}`, "")}
     ${tile("Deliveries, 7 days", recWk.length, recWk.length ? `${skSum(recWk.map(r => r.lines.length))} lines` : `<span class="mut">last ${lastRec ? esc(dayName(lastRec.day)) : "never"}</span>`, spark(wkRec))}
     ${tile("Last variance", lv ? `${vb.filter(c => c === "ok").length}<span class="small mut"> / ${vb.length} ok</span>` : "—", lv ? (vb.some(c => c === "bad") ? chip("bad", vb.filter(c => c === "bad").length + " off") : vb.some(c => c === "warn") ? chip("warn", vb.filter(c => c === "warn").length + " a little off") : chip("ok", "on target")) : `<span class="mut">no count sent from the app</span>`, "")}
@@ -132,9 +142,9 @@ function viewStock() {
   const rank = L => L.st.k === "neg" ? -2 : L.st.k === "out" ? -1 : L.cover != null && L.cover < 4 ? L.cover / 4 : 1 + L.s / (L.par || 1);   // out, then under 4 days, then lowest vs par
   const soonAll = counted.filter(L => L.st.k !== "ok" || (L.cover != null && L.cover < 4)).sort((a, b) => rank(a) - rank(b)); const soon = soonAll.slice(0, 15);
   /* v0.19.3: the Levels board listed every item a second time; Items is the one list now. Stock keeps what needs a decision: one line per item to reorder. */
-  const soonHTML = soon.length ? `<div class="itwrap flat"><table class="itbl"><thead><tr><th>Item</th><th class="h1 h6">Category</th><th class="h1">Supplier</th><th class="n">Stock</th><th class="h2 lv"></th><th class="n h2">Par</th><th class="n">Days left</th><th class="n">Order</th><th class="st">Status</th></tr></thead><tbody>${soon.map(L => { const tp = skToPar(L); const it = L.it;
+  const soonHTML = soon.length ? `<div class="itwrap flat"><table class="itbl"><thead><tr><th>Item</th><th class="h1 h6">Category</th><th class="h1">Supplier</th><th class="n">Stock</th><th class="h2 lv"></th><th class="n h2">Fill up to</th><th class="n">Days left</th><th class="n">Order</th><th class="st">Status</th></tr></thead><tbody>${soon.map(L => { const tp = skToPar(L); const it = L.it;
       return `<tr onclick="go('#/item/${it.id}')"><td class="nm"><a href="#/item/${it.id}" onclick="event.stopPropagation()">${esc(it.name)}</a>${skSeed(L.seed)}<div class="sub2">${skSupLink(it.supplier) || "no supplier"}</div></td><td class="h1 h6 mut">${esc(skGrp(it))}</td><td class="h1 mut">${skSupLink(it.supplier) || "—"}</td><td class="n num sk-${L.st.k}"><b>${fmt(L.s)}</b> <small>${esc(it.unit)}</small></td><td class="h2 lv">${skLvl(L)}</td><td class="n h2 num">${L.par ? fmt(L.par) : "—"}</td><td class="n num">${L.cover == null ? "—" : L.cover >= 30 ? "30+" : L.cover.toFixed(1)}</td><td class="n num">${tp ? `<b>${esc(tp.txt)}</b>` : L.st.k === "neg" ? `<span class="mut">count first</span>` : "—"}</td><td class="st">${chip(L.st.cls, L.st.label)}</td></tr>`; }).join("")}</tbody></table></div>${negs.length ? `<div class="alert bad" style="margin-top:8px">▲ ${negs.map(L => esc(L.it.name)).join(", ")}: the app works out less than zero in stock. More was sold than the last count plus the deliveries recorded since, so a delivery is missing in Receive or the last count was too low. Count ${negs.length === 1 ? "it" : "them"} again before ordering.</div>` : ""}${soonAll.length > soon.length ? `<button class="btn ghost full sm" onclick="skItemFlt='low';skItemSort='stock';skItemDir=1;go('#/items')">All ${soonAll.length} to reorder ›</button>` : ""}`
-    : `<div class="mut small">${counted.length ? "Every counted item is at or above par, with more than four days of sales in stock." : "Nothing counted yet — the first closing count fills this list."}</div>`;
+    : `<div class="mut small">${counted.length ? "No counted item is at its order level, and each has more than four days of sales in stock." : "Nothing counted yet — the first closing count fills this list."}</div>`;
   const notC = Ls.length - counted.length;
   const notCnote = notC ? `<div class="alert warn">○ ${notC} of ${Ls.length} items have never been counted, so Order soon cannot see them. <a href="javascript:void(0)" onclick="skItemFlt='none';go('#/items')">Show them ›</a></div>` : "";
   const links = `<div class="skact lite">${[[`All items · ${ITEMS.length}`, "skItemFlt='';go('#/items')"], notC ? [`Not counted · ${notC}`, "skItemFlt='none';go('#/items')"] : null, ["All stores", "go('#/stock-all')"], ["Take from storage", "trStart('receive','STO',myLoc() === 'HO' ? 'P99' : myLoc())"], ["Variance", "go('#/variance')"], ["Yield", "go('#/yield')"], [`Deliveries log · ${S.receipts.length}`, "go('#/receipts')"]].filter(Boolean).map(([n, h]) => `<button class="btn" onclick="${h}">${n} ›</button>`).join("")}</div>`;
@@ -439,7 +449,7 @@ function viewItems() {
     <select class="in" onchange="skItemPlace=this.value;render()" aria-label="Place"><option value="">All places</option>${PLACES.map(p => `<option value="${p.id}" ${skItemPlace === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
     <select class="in" onchange="skItemSup=this.value;render()" aria-label="Supplier"><option value="">All suppliers</option>${sups.map(s => `<option ${skItemSup === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
     <select class="in" onchange="skItemFlt=this.value;render()" aria-label="Status">${flts.map(([k, l]) => `<option value="${k}" ${skItemFlt === k ? "selected" : ""}>${l}${k ? ` (${ITEMS.map(skLevel).filter(L => k === "low" ? ["low", "out", "neg"].includes(L.st.k) : k === "none" ? L.st.k === "none" : k === "nightly" ? L.it.nightly : L.it.verify).length})` : ""}</option>`).join("")}</select>${srcSel}</div></div>`;
-  const cols = [["name", "Item", ""], ["cat", "Category", "h1 h5"], ["place", "Place", "h3"], ["sup", "Supplier", "h1"], ["pack", "Pack", "h4 ns"], ["par", "Par", "n h2"], ["stock", "Stock", "n"], ["lvl", "", "h2 ns lv"], ["use", "Used/day", "n h2"], ["cover", "Days left", "n"], ["price", "Last price", "n h1"], ["val", "Value", "n h1"], ["counted", "Counted", "n h1 h5"], ["st", "Status", "st"]];
+  const cols = [["name", "Item", ""], ["cat", "Category", "h1 h5"], ["place", "Place", "h3"], ["sup", "Supplier", "h1"], ["pack", "Pack", "h4 ns"], ["par", "Fill up to", "n h2"], ["stock", "Stock", "n"], ["lvl", "", "h2 ns lv"], ["use", "Used/day", "n h2"], ["cover", "Days left", "n"], ["price", "Last price", "n h1"], ["val", "Value", "n h1"], ["counted", "Counted", "n h1 h5"], ["st", "Status", "st"]];
   const head = `<tr>${cols.map(([k, l, c]) => c.includes("ns") || k === "st" ? `<th class="${c}">${l}</th>` : `<th class="${c}"><button onclick="skItemSortBy('${k}')" class="${skItemSort === k ? "on" : ""}">${l}${skItemSort === k ? (skItemDir * desc > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("")}</tr>`;
   const skVerifyRows = ITEMS.filter(i => i.verify).length * 2 < ITEMS.length;   /* a tag on (nearly) every row says nothing: then it moves to the footer and the status filter */
   const cnt = d => { if (!d) return "—"; const a = ageDays(d); return a <= 0 ? "today" : a === 1 ? "1 d ago" : a + " d ago"; };
@@ -454,7 +464,7 @@ function viewItems() {
   const gVal = g => { const v = Ls.filter(L => gOf(L) === g && L.val != null); return v.length ? " · " + peso(skSum(v.map(L => L.val))) : ""; };
   const body = gOf ? [...new Set(Ls.map(gOf))].map(g => { const r = Ls.filter(L => gOf(L) === g); return `<tr class="gh"><td colspan="${cols.length}">${esc(g)} <span>· ${r.length}${gVal(g)}</span></td></tr>${r.map(row).join("")}`; }).join("") : Ls.map(row).join("");
   const vals = Ls.filter(L => L.val != null); const low = Ls.filter(L => ["low", "out", "neg"].includes(L.st.k)).length; const unv = Ls.filter(L => L.it.verify).length;
-  const foot = `<div class="itfoot tiny mut">${Ls.length} of ${ITEMS.length} items · ${low} below par · stock value ${peso(skSum(vals.map(L => L.val)))} (${vals.length} with a price)${unv && !skVerifyRows ? ` · ${unv} pack size${unv === 1 ? "" : "s"} not confirmed by the store yet (filter "Pack to verify")` : ""} · Used/day = UTAK, last 4 weeks, items sold 1:1 · tap a column to sort</div>`;
+  const foot = `<div class="itfoot tiny mut">${Ls.length} of ${ITEMS.length} items · ${low} to order · stock value ${peso(skSum(vals.map(L => L.val)))} (${vals.length} with a price)${unv && !skVerifyRows ? ` · ${unv} pack size${unv === 1 ? "" : "s"} not confirmed by the store yet (filter "Pack to verify")` : ""} · Used/day = UTAK, last 4 weeks, items sold 1:1 · tap a column to sort</div>`;
   return shell("Items", `${Ls.length} of ${ITEMS.length} items`, (canNew && typeof itSheetHTML === "function" ? itSheetHTML() : "") + tool + (Ls.length ? `<div class="itwrap"><table class="itbl wide"><thead>${head}</thead><tbody>${body}</tbody></table></div>` + foot : `<div class="card mut small">No item matches.</div>`), { back: "#/stock" });
 }
 function skDbList(q) {
@@ -470,7 +480,7 @@ function skDbList(q) {
     return `<tr ${local ? `onclick="go('#/item/${local.id}')"` : `style="cursor:default"`}><td class="nm">${esc(x.name)}${x.count_nightly ? `<span class="tag" data-tt="Short list|counted every night">N</span>` : ""}<div class="sub2">${packTxt(x)}${sup ? " · " + esc(sup) : ""}</div></td><td class="h1 mut">${esc(x.category || "—")}</td><td class="h3 mut">${esc(pl ? pl.name : "—")}</td><td class="h1 mut">${skSupLink(sup) || "—"}</td><td class="h1 mut">${packTxt(x)}</td><td class="n num">${parTxt(x)}</td><td class="h2 h5 mut">${esc(x.pos_item || "—")}</td><td class="n h1 num">${x.ref_price != null ? peso(x.ref_price) : "—"}</td><td class="st">${x.confirmed ? chip("ok", "confirmed") : chip("warn", "to check")}</td></tr>`; };
   const gs = [...new Set(rows.map(x => skGrp(catOf(x))))];
   return `<div class="tiny mut">${conf} of ${SKDB.items.length} rows confirmed by the store · prices filled: ${SKDB.items.filter(x => x.ref_price != null).length}</div>
-    <div class="itwrap"><table class="itbl wide"><thead><tr><th>Item</th><th class="h1">Category</th><th class="h3">Place</th><th class="h1">Supplier</th><th class="h1">Pack</th><th class="n">Par</th><th class="h2 h5">Till name</th><th class="n h1">Ref. price</th><th class="st">Status</th></tr></thead><tbody>${gs.map(g => { const r = rows.filter(x => skGrp(catOf(x)) === g); return `<tr class="gh"><td colspan="9">${esc(g)} <span>· ${r.length}</span></td></tr>${r.map(row).join("")}`; }).join("")}</tbody></table></div>`;
+    <div class="itwrap"><table class="itbl wide"><thead><tr><th>Item</th><th class="h1">Category</th><th class="h3">Place</th><th class="h1">Supplier</th><th class="h1">Pack</th><th class="n">Fill up to</th><th class="h2 h5">Till name</th><th class="n h1">Ref. price</th><th class="st">Status</th></tr></thead><tbody>${gs.map(g => { const r = rows.filter(x => skGrp(catOf(x)) === g); return `<tr class="gh"><td colspan="9">${esc(g)} <span>· ${r.length}</span></td></tr>${r.map(row).join("")}`; }).join("")}</tbody></table></div>`;
 }
 
 /* ---------- ITEM card ---------- */
@@ -499,7 +509,7 @@ function viewItem(id) {
   const counts = S.counts.filter(c => c.submitted && c.lines[id] != null).sort((a, b) => a.submitted < b.submitted ? 1 : -1);
   const tiles = `<div class="grid2">
     ${tile("Stock now", L.s != null ? `${fmt(L.s)} <span class="small mut">${esc(it.unit)}</span>` : "—", L.s == null ? `<span class="mut">never counted</span>` : `${chip(L.st.cls, L.st.label)}${skSeed(L.seed)}`, "")}
-    ${tile("Par", `${fmt(it.par)} <span class="small mut">${esc(it.unit)}</span>`, (() => { const tp = skToPar(L); return tp ? `order ${esc(tp.txt)}` : L.s != null ? `<span class="mut">at or above par</span>` : ""; })(), "")}
+    ${tile("Fill up to", `${it.par ? fmt(it.par) : "—"} <span class="small mut">${esc(it.unit)}</span>`, (() => { const tp = ["low", "out"].includes(L.st.k) ? skToPar(L) : null; return `${L.min != null ? `Order below ${fmt(Math.round(L.min * 10) / 10)}` : `<span class="mut">no order level set</span>`}${tp ? ` · order ${esc(tp.txt)}` : ""}`; })(), "")}
     ${tile("Days left", L.cover != null ? L.cover.toFixed(1) : RI && RI.perDay && L.s != null ? `≈${(Math.max(0, L.s) / RI.perDay).toFixed(1)} <span class="sample">guess</span>` : "—", L.perDay ? `${fmt(Math.round(L.perDay * 10) / 10)} ${esc(it.unit)}/day sold · 4 weeks` : it.pos ? `<span class="mut">no sales in 4 weeks</span>` : RI && RI.perDay ? `<span class="mut">recipe guess ${fmt(Math.round(RI.perDay * 100) / 100)} ${esc(it.unit)}/day</span>` : `<span class="mut">needs weighed recipes</span>`, weeks ? spark(weeks) : "")}
     ${tile("Last price", lp ? skP(lp.price) : "—", lp ? `per ${esc(it.unit)} · ${esc(dayName(lp.day))}${pp ? " " + skPriceFlag(id, lp.price, pp) : ""}`  : `<span class="mut">no delivery with a price yet</span>`, "")}
   </div>`;
