@@ -15,7 +15,7 @@ const FD = { state: "idle", data: null, err: "", at: 0, pot: "office_fund", rang
 const FD_POTS = [["office_fund", "Expense box", "daily buying"], ["reserve", "Reserve", "the vault: change and emergency cash"], ["supplier_fund", "Supplier fund", "money for supplier bills"],
   ["vault", "Main vault", "store cash from the morning run"], ["bank", "Bank", ""], ["gcash", "GCash", ""]];
 const FD_FROM = [["stefan", "Stefan"], ["mike", "Mike"], ["office_fund", "Expense box"], ["reserve", "Reserve"], ["supplier_fund", "Supplier fund"], ["vault", "Main vault"], ["bank", "Bank"], ["gcash", "GCash"], ["store_fund", "Store cash"]];
-const FD_STORES = [["MCC", "My Crepes Cafe"], ["DC", "Dragon Crepe"], ["MCBC", "Beach Club"], ["BK", "Burger Kong"], ["P99", "Pizza 99"], ["HO", "Office"]];
+const FD_STORES = [["MCC", "My Crepes Cafe"], ["DC", "Dragon Crepe"], ["MCBC", "Beach Club"], ["BK", "Burger Kong"], ["P99", "Pizza 99"], ["STO", "Storage"], ["HO", "Office"]];   /* v0.52.3: Storage for stock shared by several stores, e.g. dome lids (Stefan, 14 Dec) */
 const fdPotName = k => (FD_POTS.find(p => p[0] === k) || FD_FROM.find(p => p[0] === k) || [k, k])[1];
 const fdStoreName = k => (FD_STORES.find(s => s[0] === k) || [k, k])[1];
 const fdDev = () => typeof sb === "undefined" || !sb.rpc || (window.OS_LOADED && window.OS_LOADED.dev);
