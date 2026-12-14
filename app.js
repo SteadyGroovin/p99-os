@@ -425,6 +425,16 @@ function viewMore_v1() {
 }
 
 /* ---------- router ---------- */
+/* v0.52.1: where each page was left, and which field is in use, so a redraw does not throw the person out (used in render) */
+const NAV = { stack: [], pos: {}, tap: null, mh: 0 };
+const navSig = el => el.id ? "#" + el.id : [el.tagName, el.type || "", el.dataset.id || "", el.dataset.k || "", el.dataset.i || "", el.getAttribute("aria-label") || "", el.getAttribute("placeholder") || "", el.name || ""].join("|");
+function navKey(el) { const sig = navSig(el); if (el.id) return sig; const all = [...document.querySelectorAll("#app input, #app select, #app textarea")].filter(x => navSig(x) === sig); return sig + "@" + all.indexOf(el); }
+function navFind(k) { if (k[0] === "#") { const e = document.getElementById(k.slice(1)); return e && $("#app").contains(e) ? e : null; } const at = k.lastIndexOf("@"), sig = k.slice(0, at), n = +k.slice(at + 1); return [...document.querySelectorAll("#app input, #app select, #app textarea")].filter(x => navSig(x) === sig)[n] || null; }
+/* boxes that scroll on their own (the Items and Recipes tables, an open sheet, a wide table): remember where each one stands */
+const navBoxKey = el => el.tagName + "." + (typeof el.className === "string" ? el.className : "");
+function navSnap() { const all = [...document.querySelectorAll("#app *")]; const seen = {}; const out = []; all.forEach(el => { const k = navBoxKey(el); const n = seen[k] = (seen[k] || 0) + 1; if (el.scrollTop || el.scrollLeft) out.push({ k, n, t: el.scrollTop, l: el.scrollLeft, sh: el.scrollHeight }); }); return out; }
+function navPut(snap) { if (!snap || !snap.length) return; const seen = {}; const want = {}; snap.forEach(x => want[x.k + "@" + x.n] = x); document.querySelectorAll("#app *").forEach(el => { const k = navBoxKey(el); const n = seen[k] = (seen[k] || 0) + 1; const w = want[k + "@" + n]; if (w) { if (w.t && Math.abs(el.scrollHeight - w.sh) <= 0.2 * w.sh) el.scrollTop = w.t; if (w.l) el.scrollLeft = w.l; } }); }   /* a list that was searched or filtered (its length changed) starts at its top */
+document.addEventListener("pointerdown", e => { const t = e.target && e.target.closest ? e.target.closest("#app input, #app select, #app textarea") : null; NAV.tap = t && !/^(checkbox|radio|file|button|submit)$/.test(t.type || "") ? { k: navKey(t), el: t, at: Date.now() } : null; }, true);
 function render() {
   applyTheme();
   const h = (location.hash || "#/today").slice(1); const seg = h.split("/").filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } });   /* v0.19.8: the browser writes a space as %20, so "#/count/Drinks chiller" never found its place and Count stayed on the overview (Stefan, 2026-11-14) */
@@ -497,10 +507,23 @@ function render() {
     default: html = role() === "walk" ? viewWalk() : viewToday();
   }
   if ((seg[0] || "today") === "today" && typeof homeStripHTML === "function" && role() !== "officer") html = html.replace(/<main class="wrap( two)?">/, m => m + homeStripHTML());   /* v0.26.0: the main tag may carry "two" */   /* v0.17: Home = quick actions + what needs attention, then the day */
+  /* v0.52.1 (Hannah, 13 Dec: "every time I click on an item or try to type something, the system takes me back to the top"): a redraw keeps the place and the field, and going back to a list opens it where it was left */
+  const appEl = $("#app"), samePage = render._h === location.hash, y0 = window.scrollY, ae = document.activeElement, boxes = navSnap();
+  let foc = null; if (samePage && ae && appEl.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) { foc = { k: navKey(ae) }; try { foc.a = ae.selectionStart; foc.b = ae.selectionEnd; } catch (e) { } }
   const sbTop = ($(".sidebar") || {}).scrollTop || 0;   /* v0.26.1 (Stefan, 16 Nov: "not really able to open all categories"): every redraw rebuilt the menu at the top, so a background reload threw the iPad drawer back up mid-scroll; keep its place */
   $("#app").innerHTML = html;
   const sbNew = $(".sidebar"); if (sbNew && sbTop) sbNew.scrollTop = sbTop;
-  if (render._h !== location.hash) { render._h = location.hash; window.scrollTo(0, 0); } /* a new page opens at the top; a re-render of the same page keeps its place */
+  if (!samePage) {   /* a new page opens at the top; the page we came from (Back) opens where it was left */
+    const hNow = location.hash || "#/today", st = NAV.stack; if (render._h != null) NAV.pos[render._h || "#/today"] = { y: y0, boxes };
+    let back = false; if (st.length > 1 && st[st.length - 2] === hNow) { st.pop(); back = true; } else if (st[st.length - 1] !== hNow) { st.push(hNow); if (st.length > 40) st.shift(); }
+    render._h = location.hash; const was = back ? NAV.pos[hNow] : null; window.scrollTo(0, was ? was.y : 0); if (was) navPut(was.boxes);
+  } else {
+    navPut(boxes);
+    if (window.scrollY < y0) { appEl.style.minHeight = (y0 + window.innerHeight) + "px"; window.scrollTo(0, y0); clearTimeout(NAV.mh); NAV.mh = setTimeout(() => { appEl.style.minHeight = ""; }, 400); }   /* the new page is shorter for a moment (photos still loading): hold the place */
+    const put = (w, sel) => { const cur = document.activeElement; if (cur && cur !== document.body && appEl.contains(cur)) return; const el = navFind(w.k); if (!el || el.disabled) return; el.focus({ preventScroll: true }); try { if (sel && w.a != null) el.setSelectionRange(w.a, w.b); else if (!sel && el.value) el.setSelectionRange(el.value.length, el.value.length); } catch (e) { } };
+    const tap = NAV.tap && Date.now() - NAV.tap.at < 700 && !NAV.tap.el.isConnected ? NAV.tap : null;   /* the field that was just tapped was redrawn under the finger */
+    if (tap) { NAV.tap = null; setTimeout(() => put(tap, false), 0); } else if (foc) put(foc, true);
+  }
   if (pad || cpad) { const s = $(".sheet"); if (s) s.scrollIntoView({ block: "end" }); }
 }
 window.addEventListener("hashchange", render);
