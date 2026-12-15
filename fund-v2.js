@@ -15,7 +15,7 @@ const FD = { state: "idle", data: null, err: "", at: 0, pot: "office_fund", rang
 const FD_POTS = [["office_fund", "Expense box", "daily buying"], ["reserve", "Reserve", "the vault: change and emergency cash"], ["supplier_fund", "Supplier fund", "money for supplier bills"],
   ["vault", "Main vault", "store cash from the morning run"], ["bank", "Bank", ""], ["gcash", "GCash", ""]];
 const FD_FROM = [["stefan", "Stefan"], ["mike", "Mike"], ["office_fund", "Expense box"], ["reserve", "Reserve"], ["supplier_fund", "Supplier fund"], ["vault", "Main vault"], ["bank", "Bank"], ["gcash", "GCash"], ["store_fund", "Store cash"]];
-const FD_STORES = [["MCC", "My Crepes Cafe"], ["DC", "Dragon Crepe"], ["MCBC", "Beach Club"], ["BK", "Burger Kong"], ["P99", "Pizza 99"], ["STO", "Storage"], ["HO", "Office"]];   /* v0.52.3: Storage for stock shared by several stores, e.g. dome lids (Stefan, 14 Dec) */
+const FD_STORES = [["MCC", "My Crepes Cafe"], ["DC", "Dragon Crepe"], ["MCBC", "Beach Club"], ["BK", "Burger Kong"], ["P99", "Pizza 99"], ["STO", "Storage"], ["HO", "Office"], ["DH", "Doner House"], ["OK", "O KOKO"], ["SP", "Steampunk"]];   /* v0.52.3: Storage for stock shared by several stores, e.g. dome lids (Stefan, 14 Dec) */
 const fdPotName = k => (FD_POTS.find(p => p[0] === k) || FD_FROM.find(p => p[0] === k) || [k, k])[1];
 const fdStoreName = k => (FD_STORES.find(s => s[0] === k) || [k, k])[1];
 const fdDev = () => typeof sb === "undefined" || !sb.rpc || (window.OS_LOADED && window.OS_LOADED.dev);
@@ -191,6 +191,45 @@ function spStart() {
   let keep = {}; try { keep = JSON.parse(localStorage.getItem(SP_KEY) || "{}"); } catch (e) { }
   FD.sp = { amount: "", store: keep.store || "MCC", quick: "", what: "", shop: "", invoice: "", account: "", from: keep.from || "office_fund", day: today(), photo: null, busy: false };
 }
+/* v0.54.0: the end-of-day report follows the Finance officer's old sheet (Stefan, 15 Dec): one block per store in this order,
+   then beginning cash, expenses per store, remaining cash. Printed only; the screen keeps the short list. */
+const SP_ORDER = [["HO", "Head Office"], ["MCC", "My Crepes Cafe"], ["DC", "Dragon Crepe"], ["MCBC", "MyCrepes Beach Club"], ["P99", "Pizza 99"], ["BK", "Burger Kong"], ["STO", "D'Mall Storage"], ["DH", "Doner House"], ["OK", "O KOKO"], ["SP", "Steampunk"]];
+const SP_SHEET_CSS = `<style>.sp-sheet{display:none}
+  @media print{@page{size:A4;margin:12mm}.sp-sheet{display:block;color:#121318;font-size:11px;line-height:1.35}.sp-sheet *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sp-sh-head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #121318;padding-bottom:6px;margin-bottom:12px;position:relative}
+  .sp-sh-head:after{content:"";position:absolute;left:0;bottom:-2px;width:40mm;height:2px;background:#FF4A1C}.sp-sh-head img{width:52mm;display:block}
+  .sp-sh-head div{text-align:right;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#5B5F69}.sp-sh-head b{display:block;font-size:13px;letter-spacing:0;text-transform:none;color:#121318}
+  .sp-sh-store{break-inside:avoid}.sp-sheet tr.sp-sh-bar td{background:#121318;color:#fff;font-weight:700;border-bottom:none;padding:4px 8px}.sp-sheet tr.sp-sh-bar td:first-child{border-left:5px solid #FF4A1C}
+  .sp-sheet table{width:100%;border-collapse:collapse;font-size:11px}.sp-sheet th{font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#5B5F69;text-align:left;padding:4px 8px;border-bottom:1px solid #121318}
+  .sp-sheet thead{display:table-header-group}.sp-sheet td{padding:3px 8px;border-bottom:1px solid #D5D7DC;vertical-align:top}.sp-sheet .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .sp-sheet tr.t td{font-weight:700;border-bottom:none;border-top:1px solid #121318;background:#F4F3EF}.sp-sh-sum{break-inside:avoid;width:92mm;margin-top:10px}
+  .sp-sh-sum h3{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#5B5F69;margin:0 0 4px}.sp-sh-sum td.i{padding-left:20px}.sp-sh-sum tr.rem td{font-weight:700;font-size:13px;border-top:2px solid #121318;border-bottom:none}
+  .sp-sh-note{font-size:9px;color:#5B5F69;margin-top:4px}.sp-sh-sign{display:flex;gap:16mm;margin-top:18mm;break-inside:avoid}.sp-sh-sign div{flex:1;border-top:1px solid #121318;padding-top:4px;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5B5F69}
+  .sp-sh-sign b{display:block;font-size:11px;letter-spacing:0;text-transform:none;color:#121318}}</style>`;
+function spSheet(day, mine) {
+  const num = v => v == null ? "—" : fdR(+v).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const part = r => { if (r.item != null || r.supplier != null) return [r.supplier || "", r.item || ""]; const w = r.what || "", i = w.indexOf(": "); return i > 0 ? [w.slice(0, i), w.slice(i + 2)] : ["", w]; };
+  const known = SP_ORDER.map(x => x[0]), order = SP_ORDER.concat([...new Set(mine.map(r => r.store))].filter(k => !known.includes(k)).map(k => [k, fdStoreName(k)]));
+  const of = k => mine.filter(r => r.store === k).sort((a, b) => String(a.at || "").localeCompare(String(b.at || ""))), sum = rs => fdR(-rs.reduce((a, r) => a + +r.amount, 0)) + 0;   /* + 0: never "-0.00" */
+  /* one table: the column heads once (repeated on a new page), each store a dark row with its total on the right (Stefan, 15 Dec: save lines, the date is in the head) */
+  const blocks = order.filter(([k]) => of(k).length).map(([k, l]) => `<tbody class="sp-sh-store"><tr class="sp-sh-bar"><td colspan="4">${esc(l)}</td><td class="n">₱${num(sum(of(k)))}</td></tr>
+    ${of(k).map(r => { const [su, it] = part(r); return `<tr><td style="white-space:nowrap">${esc(fdTime(r.at))}</td><td>${esc(r.invoice ? String(r.invoice).replace(/^0+(?=\d)/, "") : "")}</td><td>${esc(su)}</td><td>${esc(it)}${r.party !== "office_fund" ? ` <i>(from ${esc(fdPotName(r.party))})</i>` : ""}</td><td class="n">₱${num(-r.amount)}</td></tr>`; }).join("")}</tbody>`).join("");
+  const box = fdPot("office_fund"), rs = fdRows("office_fund").filter(r => r.day === day), has = box.as_of != null && rs.length && rs[0].bal != null;
+  const inn = fdR(rs.filter(r => +r.amount > 0).reduce((a, r) => a + +r.amount, 0)), outOther = fdR(-rs.filter(r => +r.amount < 0 && r.kind !== "spent").reduce((a, r) => a + +r.amount, 0));
+  const fromBox = sum(mine.filter(r => r.party === "office_fund")), other = fdR(sum(mine) - fromBox), end = has ? fdR(+rs[0].bal) : null, start = has ? fdR(end - inn + fromBox + outOther) : null;
+  const cnt = ((FD.data && FD.data.counts) || []).find(c => c.party === "office_fund" && c.day === day), diff = cnt && end != null ? fdR(+cnt.counted - end) : null;
+  const line = (l, v, cls) => `<tr${cls ? ` class="${cls}"` : ""}><td${cls === "i" ? ' class="i"' : ""}>${l}</td><td class="n">${v}</td></tr>`;
+  return `<div class="sp-sheet"><div class="sp-sh-head"><img src="brand/rb-lockup-line-light.svg" alt="Rocket Boracay"><div>Daily expense report<b>${esc(new Date(day + "T00:00:00").toLocaleDateString("en-PH", { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}</b></div></div>
+    ${blocks ? `<table><thead><tr><th style="width:19mm">Time</th><th style="width:20mm">SI #</th><th style="width:44mm">Supplier</th><th>Item</th><th class="n" style="width:26mm">Amount</th></tr></thead>${blocks}</table>` : `<div>No expenses recorded for this day.</div>`}
+    <div class="sp-sh-sum"><h3>Expense box</h3><table><tbody>
+      ${line("Beginning cash", num(start))}${inn ? line("Money in", num(inn)) : ""}
+      <tr><td colspan="2" style="border-bottom:none;padding-top:8px"><b>Expenses</b></td></tr>
+      ${SP_ORDER.map(([k, l]) => line(esc(l), num(sum(of(k))), "i")).join("")}${order.slice(SP_ORDER.length).map(([k, l]) => line(esc(l), num(sum(of(k))), "i")).join("")}
+      ${line("<b>Total expenses</b>", `<b>${num(sum(mine))}</b>`)}${other ? line("Paid from other boxes", "− " + num(other)) : ""}${outOther ? line("Other money out of the box", num(outOther)) : ""}
+      ${line("Remaining cash", num(end), "rem")}${cnt ? line("Counted", num(+cnt.counted)) + line("Difference", diff == null ? "—" : diff === 0 ? "0.00" : (diff > 0 ? "+ " : "− ") + num(Math.abs(diff))) : ""}</tbody></table>
+      ${has ? "" : `<div class="sp-sh-note">No start is set for the Expense box yet, so beginning and remaining cash are empty.</div>`}${cnt ? "" : `<div class="sp-sh-note">No count saved for this day.</div>`}</div>
+    <div class="sp-sh-sign"><div><b>${esc(typeof fname === "function" ? fname(S.me) || "" : "")}&nbsp;</b>Prepared by</div><div><b>&nbsp;</b>Received by</div></div></div>`;
+}
 function viewSpend() {
   if (!moneyOK()) return shell("Expense", "", `<div class="alert info">For the office and the owners only.</div>`, { back: "#/today" });
   if (!FD.sp) spStart(); fdLoad();
@@ -216,9 +255,8 @@ function viewSpend() {
         <div style="display:flex;gap:8px;margin-top:8px"><button class="btn primary sm" ${c.busy ? "disabled" : ""} onclick="spClaimSave()">${c.busy ? "Saving…" : "Save · " + fdP(+r.total)}</button><button class="btn ghost sm" onclick="FD.claim=null;render()">Cancel</button></div></div>` : `<button class="btn sm sp-mine" onclick="spClaim('${esc(r.id)}')">I paid this</button>`}</div>
       <div class="sp-amt">${fdP(+r.total)}</div></div>`).join("");
   return shell("Expense", "what the office pays in cash", FD_PRINT + `<style>.sp-row{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line,#e5e5e5)}.sp-main{flex:1;min-width:0}.sp-amt{flex:none;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-      .sp-claim{margin-top:8px;padding:10px;border:1px solid var(--line,#e5e5e5);border-radius:10px;max-width:420px;box-sizing:border-box}.sp-claim .in{width:100%;box-sizing:border-box}.sp-mine{margin-top:6px;white-space:nowrap}.sp-sign{display:none}
-      @media print{.sp-sign{display:flex;gap:40px;margin-top:40px;font-size:12px}.sp-sign div{flex:1;border-top:1px solid #000;padding-top:4px}}</style>
-    <div class="fd-print-head"><h2>Expenses · ${esc(dayName(day))}</h2><div>Printed ${esc(dayName(today()))} ${esc(fdTime(new Date().toISOString()))}</div></div>
+      .sp-claim{margin-top:8px;padding:10px;border:1px solid var(--line,#e5e5e5);border-radius:10px;max-width:420px;box-sizing:border-box}.sp-claim .in{width:100%;box-sizing:border-box}.sp-mine{margin-top:6px;white-space:nowrap}</style>
+    ${SP_SHEET_CSS}${spSheet(day, mine)}
     <section class="card no-print"><h2>Record an expense</h2>
       <div class="field"><label>Amount ₱</label><input id="sp-amt" class="in num" style="font-size:22px" inputmode="decimal" placeholder="0.00" value="${s.amount === "" ? "" : esc(String(s.amount))}" onchange="FD.sp.amount=this.value===''?'':parseFloat(this.value);render()"></div>
       <div class="field"><label>For which store</label><div class="chips">${FD_STORES.map(([k, l]) => `<button class="chip ${s.store === k ? "info" : ""}" onclick="FD.sp.store='${k}';render()">${esc(l)}</button>`).join("")}</div></div>
@@ -232,17 +270,16 @@ function viewSpend() {
       <div class="field">${photoBtn(big ? "Photo of the receipt (required)" : "Photo of the receipt", "FD.sp.photo=id;render()", s.photo)} ${thumb(s.photo)}</div>
       <button class="btn primary full" ${need.length || s.busy ? "disabled" : ""} onclick="spSave()">${s.busy ? "Saving…" : "Save" + (+s.amount > 0 ? " · " + fdP(+s.amount) : "")}</button>
       ${need.length ? `<div class="tiny mut" style="margin-top:6px">Still needed: ${need.join(", ")}.</div>` : ""}</section>
-    <section class="card"><h2>${esc(dayName(day))} <span class="tiny mut">${mine.length} · ${fdP(tot)}</span></h2>
+    <section class="card no-print"><h2>${esc(dayName(day))} <span class="tiny mut">${mine.length} · ${fdP(tot)}</span></h2>
       ${mine.length ? `<div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>Store</th><th>What</th><th>From</th><th class="n">Amount</th></tr></thead><tbody>${mine.map(r => `<tr><td>${esc(r.store)}</td><td>${esc(r.what || "")}<div class="tiny mut">${esc(r.by || "")}</div></td><td class="mut">${esc(fdPotName(r.party))}</td><td class="n">${fdP(-r.amount)}</td></tr>`).join("")}
         <tr class="tot"><td colspan="3">Total</td><td class="n">${fdP(tot)}</td></tr></tbody></table></div>` : `<div class="mut small">Nothing recorded for this day yet.</div>`}
       <div class="tiny mut no-print" style="margin-top:6px">Every store's purchases paid from the office pots on this day, including those the stores enter.</div>
-      ${mine.length ? `<div class="no-print" style="display:flex;gap:8px;margin-top:10px"><button class="btn primary" onclick="window.print()">Print the day</button><button class="btn ghost" onclick="fdLoad(true)">Refresh</button></div>` : ""}</section>
-    ${byStore.length ? `<section class="card"><h2>By store</h2><div class="fd-scroll"><table class="fd-tbl"><tbody>${byStore.map(([l, v, n]) => `<tr><td>${esc(l)} <span class="tiny mut">${n}</span></td><td class="n">${fdP(v)}</td></tr>`).join("")}
+      ${mine.length ? `<div class="no-print" style="display:flex;gap:8px;margin-top:10px"><button class="btn primary" onclick="window.print()">Print the report</button><button class="btn ghost" onclick="fdLoad(true)">Refresh</button></div>` : ""}</section>
+    ${byStore.length ? `<section class="card no-print"><h2>By store</h2><div class="fd-scroll"><table class="fd-tbl"><tbody>${byStore.map(([l, v, n]) => `<tr><td>${esc(l)} <span class="tiny mut">${n}</span></td><td class="n">${fdP(v)}</td></tr>`).join("")}
         <tr class="tot"><td>Total</td><td class="n">${fdP(tot)}</td></tr></tbody></table></div></section>` : ""}
-    ${boxes.length ? `<section class="card"><h2>The boxes on this day</h2><div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>Box</th><th class="n">Start of day</th><th class="n">In</th><th class="n">Out</th><th class="n">Should hold</th><th class="n">Counted</th><th class="n">Difference</th></tr></thead><tbody>
+    ${boxes.length ? `<section class="card no-print"><h2>The boxes on this day</h2><div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>Box</th><th class="n">Start of day</th><th class="n">In</th><th class="n">Out</th><th class="n">Should hold</th><th class="n">Counted</th><th class="n">Difference</th></tr></thead><tbody>
         ${boxes.map(b => `<tr><td>${esc(b.name)}</td><td class="n">${fdP(b.start)}</td><td class="n">${b.inn ? fdP(b.inn) : ""}</td><td class="n">${b.out ? fdP(b.out) : ""}</td><td class="n">${fdP(b.end)}</td><td class="n">${fdP(b.counted)}</td><td class="n">${b.diff == null ? "—" : b.diff === 0 ? "0.00" : (b.diff > 0 ? "+" : "−") + fdP(Math.abs(b.diff))}</td></tr>`).join("")}</tbody></table></div>
         ${boxes.some(b => b.end == null) ? `<div class="tiny mut" style="margin-top:6px">A box with no start shows no balance yet.</div>` : ""}</section>` : ""}
-    <div class="sp-sign"><div>Prepared by</div><div>Received by</div></div>
     <section class="card no-print"><h2>Entered by the stores <span class="tiny mut">${sp.length} · paid from store cash · last 3 weeks</span></h2>
       <div class="tiny mut" style="margin-bottom:8px">Did you pay one of these from your box? Tap <b>I paid this</b>. Do not enter it again.</div>
       ${FD.undo ? `<div class="alert info" style="margin-bottom:8px">Moved to ${esc(fdPotName(FD.undo.pot))}: ${esc(FD.undo.label)}. <a href="#" onclick="spClaimUndo();return false">Undo</a></div>` : ""}
