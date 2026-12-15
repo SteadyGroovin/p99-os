@@ -126,7 +126,7 @@ const BP = { all: null, at: 0, loading: false, err: null, store: "all", photos: 
   open: {}, allOpen: false, done: {}, differId: null };   /* v0.39: bills open in place in the list (open), "Show every bill open" (allOpen), checked this visit stay in To check (done) */
 const BP_STORE = { P99: "Pizza 99", BK: "Burger Kong", DC: "Dragon Crepe", MCC: "My Crepes Cafe", MCBC: "Beach Club", STO: "Storage", HO: "Office" };   /* v0.50.1: office expenses and bills (Stefan, 13 Dec) */
 const bpLive = () => typeof sb !== "undefined" && sb.rpc && !(window.OS_LOADED && window.OS_LOADED.dev);
-const bpItemsText = b => (b.items || []).map(i => `${i.qty} ${i.unit} ${i.name}`).join("; ") || b.lines || b.note || "";
+const bpItemsText = b => (b.items || []).map(i => { const sd = bpSaid(i); return `${sd ? sd.qty : i.qty} ${sd ? sd.unit : i.unit} ${i.name}`; }).join("; ") || b.lines || b.note || "";
 function bpRows() {                       /* every bill this login may see, in one shape */
   if (BP.all) return BP.all;
   return MONEY.filter(m => m.mode === "bill").map(m => Object.assign({ store: curStore(), items: null, photo: null }, m));
@@ -226,9 +226,17 @@ function bpQuick(b) {   /* one tap on the row: check, or undo a check made this 
   if (!b.checked_on) return `<button class="bpq" onclick="event.stopPropagation();bpCheck('${b.id}',true)" title="Checked: the paper invoice matches">✓ Check</button>`;
   return BP.done[b.id] && !b.released_on ? `<button class="bpq ghost" onclick="event.stopPropagation();bpCheck('${b.id}',null)">Undo</button>` : "";
 }
+/* v0.53.0 (migration 080): a fruit line is stored as usable weight (1.6 kg mango = 0.88 kg), which is not what the paper says.
+   The line's 'said' text holds the invoice figures ("1.6 × 1 kg on invoice · 1.6 kg whole, usable 55 % = 0.88 kg"): show those, the usable weight as a note. */
+function bpSaid(i) {
+  const m = /^([\d.,]+) × ([\d.,]+) (\S+) on invoice(?: · (.*))?$/.exec(i.said || ""); if (!m || !/usable/.test(m[4] || "")) return null;
+  const n = +m[1].replace(/,/g, ""), per = +m[2].replace(/,/g, ""); if (!(n > 0) || !(per > 0)) return null;
+  const kg = m[3] === "g" && per === 1000;
+  return { qty: per === 1 || kg ? fmt(n) : `${fmt(n)} × ${fmt(per)}`, unit: kg ? "kg" : m[3], each: i.total == null ? null : +i.total / n, note: (m[4].split(", ")[1] || m[4]).replace(/^usable/, "usable part") };
+}
 function bpPanel(b) {
   const ph = bpPhoto(b), it = b.items || [], sum = it.reduce((a, i) => a + (+i.total || 0), 0), ok = bpSumOk(b);
-  const lines = it.length ? `<table class="itbl bpitems"><thead><tr><th class="n">Qty</th><th>Item</th><th class="n bpu">Unit</th><th class="n">Amount</th></tr></thead><tbody>${it.map(i => `<tr style="cursor:default"><td class="n num">${esc(i.qty)} <span class="mut">${esc(i.unit)}</span></td><td style="white-space:normal">${esc(i.name)}</td><td class="n num mut bpu">${i.total == null || !+i.qty ? "" : peso(+i.total / +i.qty)}</td><td class="n num">${i.total == null ? `<span class="mut">no price</span>` : peso(+i.total)}</td></tr>`).join("")}</tbody>
+  const lines = it.length ? `<table class="itbl bpitems"><thead><tr><th class="n">Qty</th><th>Item</th><th class="n bpu">Unit</th><th class="n">Amount</th></tr></thead><tbody>${it.map(i => { const sd = bpSaid(i); return `<tr style="cursor:default"><td class="n num">${esc(sd ? sd.qty : i.qty)} <span class="mut">${esc(sd ? sd.unit : i.unit)}</span></td><td style="white-space:normal">${esc(i.name)}${sd ? `<div class="tiny mut">${esc(sd.note)}</div>` : ""}</td><td class="n num mut bpu">${sd ? (sd.each == null ? "" : peso(sd.each)) : i.total == null || !+i.qty ? "" : peso(+i.total / +i.qty)}</td><td class="n num">${i.total == null ? `<span class="mut">no price</span>` : peso(+i.total)}</td></tr>`; }).join("")}</tbody>
       <tfoot><tr style="cursor:default"><td></td><td><b>${it.length} line${it.length === 1 ? "" : "s"}</b></td><td class="bpu"></td><td class="n num"><b>${peso(sum)}</b></td></tr></tfoot></table>
       ${ok === false ? `<div class="alert warn bpsm">The lines add up to ${peso(sum)}, the bill says ${peso(b.total)}.</div>` : ok ? `<div class="tiny bpgood">${ic("check", "sm")} The lines add up to the bill total.</div>` : ""}`
     : `<div class="mut">${esc(b.lines || "No lines: the store saved the photo and the total.")}</div>`;
