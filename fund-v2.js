@@ -8,8 +8,8 @@
    Office cash (#/fund): the office pots across all stores (office fund = Cherry's box, vault, bank, GCash). Each has a start
      (party_opening, store HO, an owner sets it after a count), every peso in with where it came from, every peso out, a running
      balance, and counts against the expected balance. Data: os_fund_ledger. Money in = a money move saved under store HO.
-   Expense (#/spend): one short form for the office's own buying (fares, market, bills paid in cash): amount, store, what, from
-     which pot, photo. Saved straight to the database as a purchase (receipt kind 'other', paid now), so a refusal shows at once. */
+   Expense (#/spend): the day's list, the printed report and the stores' own entries. Recording is the one form in oneform-v2.js
+     (v0.55.0; before that a single card here saved one receipt of kind 'other' without item lines). */
 
 const FD = { state: "idle", data: null, err: "", at: 0, pot: "office_fund", range: "run", form: null, sp: null, last: null, claim: null, undo: null };
 const FD_POTS = [["office_fund", "Expense box", "daily buying"], ["reserve", "Reserve", "the vault: change and emergency cash"], ["supplier_fund", "Supplier fund", "money for supplier bills"],
@@ -233,13 +233,10 @@ function spSheet(day, mine) {
 function viewSpend() {
   if (!moneyOK()) return shell("Expense", "", `<div class="alert info">For the office and the owners only.</div>`, { back: "#/today" });
   if (!FD.sp) spStart(); fdLoad();
-  const s = FD.sp, big = +s.amount >= 500;
-  const groups = [...new Set(ACCOUNTS.filter(a => a.active !== false).map(a => a.grp))];
-  const acOpts = `<option value="">— choose —</option>` + groups.map(g => `<optgroup label="${esc(g)}">${ACCOUNTS.filter(a => a.grp === g && a.active !== false).map(a => `<option value="${esc(a.code)}" ${s.account === a.code ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</optgroup>`).join("");
-  const need = []; if (!(+s.amount > 0)) need.push("the amount"); if (!s.what.trim() && !s.quick) need.push("what it was for"); if (!s.account) need.push("a category"); if (big && !s.photo) need.push("a photo of the receipt (₱500 and up)");
+  if (FD.one && FD.data) return viewOneForm();   /* v0.55.0: the one form for an expense or a bill (oneform-v2.js) */
+  const s = FD.sp;
   const day = s.day, mine = fdRows(null).filter(r => r.kind === "spent" && r.day === day);
   const tot = fdR(-mine.reduce((a, r) => a + +r.amount, 0));
-  const pot = fdPot(s.from);
   /* v0.53.0: the day sheet for the owner. Per store, then each office box on that day: start, in, out, end, count. */
   const byStore = FD_STORES.map(([k, l]) => [l, fdR(-mine.filter(r => r.store === k).reduce((a, r) => a + +r.amount, 0)), mine.filter(r => r.store === k).length]).filter(x => x[2]);
   const boxes = ["office_fund", "reserve", "supplier_fund"].map(k => { const p = fdPot(k), rs = fdRows(k).filter(r => r.day === day);
@@ -257,19 +254,9 @@ function viewSpend() {
   return shell("Expense", "what the office pays in cash", FD_PRINT + `<style>.sp-row{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line,#e5e5e5)}.sp-main{flex:1;min-width:0}.sp-amt{flex:none;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
       .sp-claim{margin-top:8px;padding:10px;border:1px solid var(--line,#e5e5e5);border-radius:10px;max-width:420px;box-sizing:border-box}.sp-claim .in{width:100%;box-sizing:border-box}.sp-mine{margin-top:6px;white-space:nowrap}</style>
     ${SP_SHEET_CSS}${spSheet(day, mine)}
-    <section class="card no-print"><h2>Record an expense</h2>
-      <div class="field"><label>Amount ₱</label><input id="sp-amt" class="in num" style="font-size:22px" inputmode="decimal" placeholder="0.00" value="${s.amount === "" ? "" : esc(String(s.amount))}" onchange="FD.sp.amount=this.value===''?'':parseFloat(this.value);render()"></div>
-      <div class="field"><label>For which store</label><div class="chips">${FD_STORES.map(([k, l]) => `<button class="chip ${s.store === k ? "info" : ""}" onclick="FD.sp.store='${k}';render()">${esc(l)}</button>`).join("")}</div></div>
-      <div class="field"><label>What for</label><div class="chips">${SP_QUICK.map(([l, a]) => `<button class="chip ${s.quick === l ? "info" : ""}" onclick="spQuick('${l}','${a}')">${esc(l)}</button>`).join("")}</div>
-        <input class="in" style="margin-top:6px" placeholder="${s.quick === "Transport" ? "who and why, e.g. Frenz, pull-out for MCBC" : "details, e.g. 7.55 kg banana"}" value="${esc(s.what)}" oninput="FD.sp.what=this.value"></div>
-      <div class="field"><label>Shop and receipt no. (if any)</label><div style="display:flex;gap:6px"><input class="in" list="sp-sups" placeholder="e.g. Savemore" value="${esc(s.shop)}" oninput="FD.sp.shop=this.value"><datalist id="sp-sups">${SUPPLIERS.map(x => `<option value="${esc(x)}">`).join("")}</datalist><input class="in" style="max-width:120px" placeholder="SI / OR no." value="${esc(s.invoice)}" oninput="FD.sp.invoice=this.value"></div></div>
-      <div class="field"><label>Category</label><select class="in" onchange="FD.sp.account=this.value;render()">${acOpts}</select></div>
-      <div class="field"><label>Paid from</label><div class="chips">${FD_FROM.filter(x => x[0] !== "store_fund").map(([k, l]) => `<button class="chip ${s.from === k ? "info" : ""}" onclick="FD.sp.from='${k}';render()">${esc(l)}</button>`).join("")}</div>
-        ${pot.as_of != null ? `<div class="tiny mut" style="margin-top:4px">${esc(fdPotName(s.from))} should hold ${fdP(+pot.balance)}${+s.amount > 0 ? `, after this ${fdP(fdR(+pot.balance - +s.amount))}` : ""}.</div>` : ""}</div>
-      <div class="field"><label>Day</label><input class="in" type="date" max="${today()}" value="${esc(s.day)}" onchange="FD.sp.day=this.value;render()"></div>
-      <div class="field">${photoBtn(big ? "Photo of the receipt (required)" : "Photo of the receipt", "FD.sp.photo=id;render()", s.photo)} ${thumb(s.photo)}</div>
-      <button class="btn primary full" ${need.length || s.busy ? "disabled" : ""} onclick="spSave()">${s.busy ? "Saving…" : "Save" + (+s.amount > 0 ? " · " + fdP(+s.amount) : "")}</button>
-      ${need.length ? `<div class="tiny mut" style="margin-top:6px">Still needed: ${need.join(", ")}.</div>` : ""}</section>
+    <section class="card no-print"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary" onclick="ofStart('paid_now')">+ Expense</button><button class="btn" onclick="ofStart('bill')">+ Bill</button>
+        <label class="tiny mut" style="margin-left:auto">Day <input class="in" type="date" style="width:auto;display:inline-block" max="${today()}" value="${esc(s.day)}" onchange="FD.sp.day=this.value||today();render()"></label></div>
+      <div class="tiny mut" style="margin-top:6px">One form for both: store, lines with quantity, payment, photo.</div></section>
     <section class="card no-print"><h2>${esc(dayName(day))} <span class="tiny mut">${mine.length} · ${fdP(tot)}</span></h2>
       ${mine.length ? `<div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>Store</th><th>What</th><th>From</th><th class="n">Amount</th></tr></thead><tbody>${mine.map(r => `<tr><td>${esc(r.store)}</td><td>${esc(r.what || "")}<div class="tiny mut">${esc(r.by || "")}</div></td><td class="mut">${esc(fdPotName(r.party))}</td><td class="n">${fdP(-r.amount)}</td></tr>`).join("")}
         <tr class="tot"><td colspan="3">Total</td><td class="n">${fdP(tot)}</td></tr></tbody></table></div>` : `<div class="mut small">Nothing recorded for this day yet.</div>`}
@@ -308,28 +295,6 @@ async function spClaimUndo() {
   const res = await spClaimCall(u.id, "store_fund", null);
   toast(res.error ? "Not undone: " + res.error : "Back to store cash."); await fdLoad(true); render();
 }
-function spQuick(l, a) { const s = FD.sp; s.quick = s.quick === l ? "" : l; if (s.quick && ACCOUNTS.some(x => x.code === a)) s.account = a; render(); }
-async function spSave() {
-  const s = FD.sp; if (!s || s.busy) return;
-  const amount = +s.amount; if (!(amount > 0)) return toast("Type the amount.");
-  const what = [s.quick, s.what.trim()].filter(Boolean).join(" - ");
-  if (!what) return toast("Say what it was for.");
-  if (!s.account) return toast("Pick a category.");
-  if (amount >= 500 && !s.photo) return toast("Take a photo of the receipt.");
-  if (!s.day || s.day > today()) return toast("Pick the day.");
-  s.busy = true; render();
-  const rec = { id: "rc-" + Date.now(), day: s.day, kind: "other", supplier: s.shop.trim() || null, invoice: s.invoice.trim() || null, description: what, account: s.account,
-    total: amount, pay_mode: "paid_now", pay_source: s.from, by: S.me, photo_path: await fdPhotoPath(s.photo), lines: [] };
-  const res = await fdSubmit("receipt", s.store, rec);
-  s.busy = false;
-  if (res.error) { toast("Not saved: " + res.error); render(); return; }
-  try { localStorage.setItem(SP_KEY, JSON.stringify({ store: s.store, from: s.from })); } catch (e) { }
-  if (fdDev() && FD.data) FD.data.rows.unshift({ party: s.from, day: s.day, kind: "spent", amount: -amount, store: s.store, what: (s.shop ? s.shop + ": " : "") + what, by: "dev", bal: null });
-  FD.last = { store: s.store, amount }; const keepDay = s.day; spStart(); FD.sp.day = keepDay;
-  toast(`Saved · ${fdP(amount)} for ${fdStoreName(FD.last.store)}.`); await fdLoad(true); render();
-  setTimeout(() => { const e = document.getElementById("sp-amt"); if (e) e.focus(); }, 60);
-}
-
 /* ============ Payables run report ============ */
 const PY = { month: null, part: "1-15", store: "all", busy: false };
 function pyRunOf(b) { const d = +String(b.day).slice(8, 10); return String(b.day).slice(0, 7) + (d <= 15 ? " 1-15" : " 16-end"); }
