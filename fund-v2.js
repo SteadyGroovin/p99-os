@@ -225,10 +225,10 @@ function spSheet(day, mine) {
       ${line("Beginning cash", num(start))}${inn ? line("Money in", num(inn)) : ""}
       <tr><td colspan="2" style="border-bottom:none;padding-top:8px"><b>Expenses</b></td></tr>
       ${SP_ORDER.map(([k, l]) => line(esc(l), num(sum(of(k))), "i")).join("")}${order.slice(SP_ORDER.length).map(([k, l]) => line(esc(l), num(sum(of(k))), "i")).join("")}
-      ${line("<b>Total expenses</b>", `<b>${num(sum(mine))}</b>`)}${other ? line("Paid from other boxes", "− " + num(other)) : ""}${outOther ? line("Other money out of the box", num(outOther)) : ""}
+      ${line("<b>Total expenses</b>", `<b>${num(sum(mine))}</b>`)}${FD_POTS.filter(([k]) => k !== "office_fund" && mine.some(r => r.party === k)).map(([k, l]) => line("Paid from " + esc(l) + ", not from the Expense box", "− " + num(sum(mine.filter(r => r.party === k))))).join("")}${outOther ? line("Other money out of the box", num(outOther)) : ""}
       ${line("Remaining cash", num(end), "rem")}${cnt ? line("Counted", num(+cnt.counted)) + line("Difference", diff == null ? "—" : diff === 0 ? "0.00" : (diff > 0 ? "+ " : "− ") + num(Math.abs(diff))) : ""}</tbody></table>
       ${has ? "" : `<div class="sp-sh-note">No start is set for the Expense box yet, so beginning and remaining cash are empty.</div>`}${cnt ? "" : `<div class="sp-sh-note">No count saved for this day.</div>`}</div>
-    <div class="sp-sh-sign"><div><b>${esc(typeof fname === "function" ? fname(S.me) || "" : "")}&nbsp;</b>Prepared by</div><div><b>&nbsp;</b>Received by</div></div></div>`;
+    <div class="sp-sh-sign"><div><b>${esc(((typeof Store !== "undefined" && Store.person("cherry")) || {}).name || "Cherry")}</b>Prepared by · Finance Officer</div><div><b>&nbsp;</b>Received by</div></div></div>`;
 }
 function viewSpend() {
   if (!moneyOK()) return shell("Expense", "", `<div class="alert info">For the office and the owners only.</div>`, { back: "#/today" });
