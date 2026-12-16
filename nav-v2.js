@@ -197,10 +197,23 @@ function stPick(code) {
   toast("Switching to " + code + "…"); setTimeout(() => location.reload(), 300);
 }
 
+/* v0.57.0 (Stefan, 16 Dec: the top of the pages takes too much room): a long explainer banner at the top of a page shows one line; a tap opens it and it
+   stays open on that page until the app is closed. Short banners, banners with a button or link, and banners inside a card or form are left alone. */
+const INFO_OPEN = {};
+function slimInfo() {
+  const main = document.querySelector("main"); if (!main) return;
+  const key = (location.hash || "#/today").split("/").slice(0, 2).join("/");
+  main.querySelectorAll(".alert.info").forEach((el, i) => {
+    const par = el.parentElement; if (par !== main && !(par.parentElement === main && par.classList.contains("wrap"))) return;
+    if (el.querySelector("button,a,input,select") || el.textContent.trim().length < 90) return;
+    const k = key + ":" + i; el.classList.add("slim"); el.classList.toggle("open", !!INFO_OPEN[k]); el.title = "Tap to read all of it";
+    el.onclick = () => { INFO_OPEN[k] = !INFO_OPEN[k]; el.classList.toggle("open", INFO_OPEN[k]); };
+  });
+}
 /* ---------- "+" : record something from any screen ---------- */
 const subHref = s => s[1].split("/")[1];
 function plusActions() {
-  return [["Receive", "receive", "go('#/receive')"], ["Purchase", "purchases", "puStart();go('#/purchases')"], ["Money move", "money", "go('#/money');setTimeout(()=>mvStart(),60)"],
+  return [["Receive", "receive", "go('#/receive')"], ["Purchase", "purchases", "puStart();puOpen=true;go('#/purchases')"], ["Money move", "money", "go('#/money');setTimeout(()=>mvStart(),60)"],
     ["Cash count", "cash", "go('#/cash')"], ["Ticket", "report", "go('#/report/new')"], ["Task", "tasks", "go('#/task/new')"]].filter(a => canOpen(a[1]));
 }
 /* ---------- Settings (behind the name badge) ---------- */

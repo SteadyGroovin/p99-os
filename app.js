@@ -512,6 +512,7 @@ function render() {
   let foc = null; if (samePage && ae && appEl.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) { foc = { k: navKey(ae) }; try { foc.a = ae.selectionStart; foc.b = ae.selectionEnd; } catch (e) { } }
   const sbTop = ($(".sidebar") || {}).scrollTop || 0;   /* v0.26.1 (Stefan, 16 Nov: "not really able to open all categories"): every redraw rebuilt the menu at the top, so a background reload threw the iPad drawer back up mid-scroll; keep its place */
   $("#app").innerHTML = html;
+  if (typeof slimInfo === "function") slimInfo();
   const sbNew = $(".sidebar"); if (sbNew && sbTop) sbNew.scrollTop = sbTop;
   if (!samePage) {   /* a new page opens at the top; the page we came from (Back) opens where it was left */
     const hNow = location.hash || "#/today", st = NAV.stack; if (render._h != null) NAV.pos[render._h || "#/today"] = { y: y0, boxes };

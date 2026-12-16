@@ -659,3 +659,25 @@ button.cn-tl:hover{background:var(--surf2)}
 }
 /* 2. The P&L section switch did not shrink and pushed the whole page sideways. */
 @media (max-width:899px){ .wrap .fnav{max-width:100%; flex:0 1 auto; min-width:0} }
+
+/* v0.57.0 — one slim filter bar above a list (Stefan, 16 Dec: "half of the screen is blocked with filters ... the main part is really at the bottom").
+   Tabs sit in one line that swipes on a phone; every other filter is a small select; the page's main button sits at the right. */
+.fbar{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 8px; min-width:0}
+.fbar .ftabs{display:flex; gap:2px; background:var(--surf2); border:1px solid var(--line); border-radius:999px; padding:3px; overflow-x:auto; max-width:100%; scrollbar-width:none; flex:0 1 auto}
+.fbar .ftabs::-webkit-scrollbar{display:none}
+.fbar .ftabs button{border:0; background:transparent; height:30px; padding:0 12px; border-radius:999px; font-size:13px; font-weight:600; color:var(--ink2); white-space:nowrap; display:inline-flex; align-items:center; gap:6px; flex:none}
+.fbar .ftabs button.on{background:var(--surf); color:var(--ink); box-shadow:var(--shadow-xs), 0 0 0 1px var(--line)}
+.fbar .ftabs .n{font-size:11px; font-weight:700; min-width:18px; height:18px; line-height:18px; padding:0 5px; border-radius:9px; background:var(--line); color:var(--ink2); text-align:center}
+.fbar .ftabs .n.hot{background:var(--p99); color:var(--n900)}
+.fbar select.in, .fbar .btn{min-height:36px; height:36px; font-size:13px; width:auto; box-shadow:none; flex:none}
+.fbar select.in{padding:0 8px; max-width:200px}
+.fbar .btn{padding:0 12px; gap:6px}
+.fbar .grow{flex:1}
+@media (max-width:520px){ .fbar select.in{flex:1 1 90px; min-width:0; max-width:none} .fbar .grow.hidesm{display:none} }
+@media print{ .fbar{display:none} }
+/* v0.57.0 — a long explainer banner at the top of a page shows one line; a tap opens it (slimInfo() in nav-v2.js) */
+.alert.info.slim{cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:6px 30px 6px 12px; position:relative; font-size:13px}
+.alert.info.slim::after{content:"\25BE"; position:absolute; right:10px; top:6px; color:var(--mut)}
+.alert.info.slim.open{white-space:normal; overflow:visible}
+.alert.info.slim.open::after{content:"\25B4"}
+@media print{ .alert.info.slim{white-space:normal} .alert.info.slim::after{content:""} }

@@ -329,10 +329,9 @@ function viewPayables() {
     <tr class="tot"><td colspan="5">Total</td><td class="n">${fdP(arr.reduce((a, b) => a + b.total, 0))}</td></tr></tbody></table></div>`;
   return shell("Payables", "1–15, 16–end, whole month", FD_PRINT + `
     <div class="fd-print-head"><h2>${esc(title)}</h2><div>Printed ${esc(dayName(today()))}${due ? " · due " + esc(dayName(due)) : ""}</div></div>
-    <section class="card no-print">
-      <div class="field"><label>Month</label><div class="chips">${pyMonths().map(m => `<button class="chip ${PY.month === m ? "info" : ""}" onclick="PY.month='${m}';render()">${esc(pyMonthName(m))}</button>`).join("")}</div></div>
-      <div class="field"><label>Run</label><div class="chips">${[["1-15", "1–15"], ["16-end", "16–end"], ["month", "Whole month"]].map(([k, l]) => `<button class="chip ${PY.part === k ? "info" : ""}" onclick="PY.part='${k}';render()">${l}</button>`).join("")}</div></div>
-      <div class="field"><label>Store</label><div class="chips"><button class="chip ${PY.store === "all" ? "info" : ""}" onclick="PY.store='all';render()">All stores</button>${stores.map(s => `<button class="chip ${PY.store === s ? "info" : ""}" onclick="PY.store='${s}';render()">${esc(BP_STORE[s] || s)}</button>`).join("")}</div></div></section>
+    <div class="fbar no-print"><select class="in" aria-label="Month" onchange="PY.month=this.value;render()">${pyMonths().map(m => `<option value="${m}" ${PY.month === m ? "selected" : ""}>${esc(pyMonthName(m))}</option>`).join("")}</select>
+      <select class="in" aria-label="Store" onchange="PY.store=this.value;render()"><option value="all">All stores</option>${stores.map(st => `<option value="${st}" ${PY.store === st ? "selected" : ""}>${esc(BP_STORE[st] || st)}</option>`).join("")}</select>
+      <div class="ftabs">${[["1-15", "1–15"], ["16-end", "16–end"], ["month", "Whole month"]].map(([k, l]) => `<button class="${PY.part === k ? "on" : ""}" onclick="PY.part='${k}';render()">${l}</button>`).join("")}</div></div>
     <section class="card"><h2>${esc(title)}</h2>${due ? `<div class="tiny mut" style="margin-bottom:8px">Due ${esc(dayName(due))}</div>` : ""}
       <div class="fd-scroll"><table class="fd-tbl" style="max-width:520px"><tbody>
         <tr><td>Billed</td><td class="n">${L.length} bills</td><td class="n"><b>${fdP(tot.total)}</b></td></tr>

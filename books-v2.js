@@ -10,7 +10,7 @@ const acName = code => (ACCOUNTS.find(a => a.code === code) || {}).name || code 
 const isClosed = day => !!day && CLOSED.includes(String(day).slice(0, 7));
 
 /* ---------- Other purchases ---------- */
-let pu = null;
+let pu = null, puOpen = false;   /* v0.57.0: the list comes first; the form opens from "+ Purchase" */
 function puStart() { pu = { day: today(), supplier: "", description: "", account: "", total: "", pay_mode: "paid_now", pay_source: "store_fund", photo: null }; }
 function viewPurchases() {
   if (!pu) puStart();
@@ -24,7 +24,8 @@ function viewPurchases() {
   if (pu.pay_mode === "bill" && !SUPPLIERS.includes(pu.supplier)) need.push("a known supplier for a bill");
   if (isClosed(pu.day)) need.push("a day in an open month");
   return shell("Purchases", "not stock: uniforms, decor, repairs", `
-    <section class="card"><h2>Record a purchase</h2>
+    ${puOpen ? "" : `<div class="fbar"><span class="mut small">${list.length} recorded</span><span class="grow"></span><button class="btn primary" onclick="puOpen=true;render();window.scrollTo(0,0)">+ Purchase</button></div>`}
+    <section class="card" ${puOpen ? "" : 'style="display:none"'}><h2 style="display:flex;justify-content:space-between;align-items:center">Record a purchase <button class="btn" style="min-height:32px;padding:0 10px;font-size:13px" onclick="puOpen=false;render()">Close</button></h2>
       <div class="field"><label>What was bought</label><input class="in" placeholder="e.g. 6 staff shirts, Christmas tree" value="${esc(pu.description)}" oninput="pu.description=this.value"></div>
       <div class="field"><label>Where (shop or supplier)</label><input class="in" list="pu-sups" placeholder="e.g. Gaisano, Lazada" value="${esc(pu.supplier)}" oninput="pu.supplier=this.value"><datalist id="pu-sups">${SUPPLIERS.map(s => `<option value="${esc(s)}">`).join("")}</datalist></div>
       <div class="field"><label>Category</label><select class="in" onchange="pu.account=this.value;render()">${acOpts}</select></div>
@@ -41,7 +42,7 @@ function puSave() {
   const r = { id: "rc-" + Date.now(), day: pu.day, kind: "other", supplier: pu.supplier.trim() || null, description: pu.description.trim(), account: pu.account, total: +pu.total,
     pay_mode: pu.pay_mode, pay_source: pu.pay_mode === "paid_now" ? pu.pay_source : null, photo: pu.photo, by: S.me, lines: [], synced: false };
   S.receipts.unshift(r); MONEY.unshift({ id: r.id, kind: "other", day: r.day, supplier: r.supplier, total: r.total, mode: r.pay_mode, source: r.pay_source, account: r.account, lines: r.description });
-  puStart(); save(); toast("Purchase saved."); render();
+  puStart(); puOpen = false; save(); toast("Purchase saved."); render();
 }
 
 /* ---------- Chart of accounts ---------- */
