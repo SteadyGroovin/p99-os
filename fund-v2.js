@@ -76,7 +76,7 @@ function fdRange(rows) {
 }
 function viewFund() {
   if (!moneyOK()) return shell("Office cash", "", `<div class="alert info">For the office and the owners only.</div>`, { back: "#/today" });
-  fdLoad();
+  fdLoad(); exLoad();
   if (!FD.data) return shell("Office cash", "every pot, where the money came from", FD.state === "fail" ? `<div class="alert bad">Could not load: ${esc(FD.err)}</div><button class="btn" onclick="fdLoad(true)">Try again</button>` : `<div class="mut small">Loading…</div>`, { back: "#/today" });
   const m = role() === "master";
   /* v0.58.0 (Stefan, 16 Dec: the top of the pages takes too much room): the boxes are one slim row that swipes on a phone (name, balance, a dot when the last count differs);
@@ -95,7 +95,7 @@ function viewFund() {
   const hist = rows.concat(counts).sort((a, b) => (b.day + (b.at || "")).localeCompare(a.day + (a.at || "")));
   const list = hist.slice(0, 500).map(r => r.kind === "count"
     ? `<tr style="background:var(--tint,#f3f6fa)"><td class="mut">${esc(dayName(r.day))}<div class="tiny">${fdTime(r.at)}</div></td><td>Counted ${fdP(+r.counted)}${r.expected != null ? (fdR(+r.counted - +r.expected) === 0 ? " " + chip("ok", "matches") : " " + chip("bad", (+r.counted > +r.expected ? "over " : "short ") + fdP(Math.abs(fdR(+r.counted - +r.expected))))) : ""}<div class="tiny mut">${esc(r.note || "")}${r.by ? (r.note ? " · " : "") + esc(r.by) : ""}</div></td><td></td><td></td><td></td><td class="n mut">${r.expected != null ? "app " + fdP(+r.expected) : ""}</td></tr>`
-    : `<tr><td class="mut">${esc(dayName(r.day))}<div class="tiny">${fdTime(r.at)}</div></td><td>${esc(kindL[r.kind] || r.kind)}${r.kind === "in" ? " from " + esc(fdPotName(r.other)) : r.kind === "out" ? " to " + esc(fdPotName(r.other)) : ""}${r.method && r.kind !== "run" ? ` <span class="tiny mut">${esc(r.method)}</span>` : ""}<div class="tiny mut">${esc(r.what || "")}${r.by ? " · " + esc(r.by) : ""}${r.photo ? ` · <a href="#" onclick="fdPhoto('${esc(r.photo)}');return false">photo</a>` : ""}</div></td>
+    : `<tr${r.kind === "spent" && r.ref ? ` class="extap" onclick="exOpen('${esc(r.ref)}')" title="Edit this expense"` : ""}><td class="mut">${esc(dayName(r.day))}<div class="tiny">${fdTime(r.at)}</div></td><td>${esc(kindL[r.kind] || r.kind)}${r.kind === "spent" && r.ref && exOpenFor(r.ref) ? " " + chip("warn", "waiting for Stefan") : ""}${r.kind === "in" ? " from " + esc(fdPotName(r.other)) : r.kind === "out" ? " to " + esc(fdPotName(r.other)) : ""}${r.method && r.kind !== "run" ? ` <span class="tiny mut">${esc(r.method)}</span>` : ""}<div class="tiny mut">${esc(r.what || "")}${r.by ? " · " + esc(r.by) : ""}${r.photo ? ` · <a href="#" onclick="fdPhoto('${esc(r.photo)}');return false">photo</a>` : ""}</div></td>
     <td class="mut">${esc(r.store || "")}</td><td class="n fd-in">${+r.amount > 0 ? fdP(+r.amount) : ""}</td><td class="n fd-out">${+r.amount < 0 ? fdP(-r.amount) : ""}</td><td class="n">${p.as_of != null && r.bal != null ? fdP(+r.bal) : ""}</td></tr>`).join("");
   const actL = { edit: "Changed", delete: "Deleted", start: "Start set" }, kndL = { receipt: "purchase or bill", money_move: "money move", opening: "start", count: "count" };
   const logs = fdRange(((FD.data && FD.data.log) || []).filter(l => (l.pots || []).includes(FD.pot)).map(l => ({ ...l, day: String(l.at).slice(0, 10) })));
@@ -109,7 +109,7 @@ function viewFund() {
     <div class="fd-print-head"><h2>${esc(fdPotName(FD.pot))} · ${esc((rngs.find(x => x[0] === FD.range) || [])[1] || "")} · printed ${esc(dayName(today()))}</h2></div>
     <div class="fd-pots2 no-print">${tiles}</div>
     <div class="fbar swipe no-print"><button class="btn primary" onclick="fdStart('in')">+ Money in</button><button class="btn" onclick="fdStart('count')">Count</button><button class="btn" onclick="fdStart('out')">Move out</button>${m ? `<button class="btn" onclick="fdStart('start')">Set start</button>` : ""}<button class="btn" onclick="go('#/spend')">Expense</button></div>
-    ${f ? fdFormHtml() : ""}
+    ${f ? fdFormHtml() : ""}${exCard()}${p.as_of != null && +p.balance < 0 ? fdShortHint(FD.pot, -p.balance, "", true) : ""}
     <section class="card"><h2>${esc(fdPotName(FD.pot))}</h2>${potLine}
       <div class="fbar no-print"><div class="ftabs">${rngs.map(([k, l]) => `<button class="${FD.range === k ? "on" : ""}" onclick="FD.range='${k}';render()">${l}</button>`).join("")}</div></div>
       <div class="fd-scroll"><table class="fd-tbl"><tbody>
@@ -122,8 +122,8 @@ function viewFund() {
       ${hist.length ? `<div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>Day</th><th>What</th><th>Store</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th></tr></thead><tbody>${list}</tbody></table></div>` : `<div class="mut small">Nothing in this period.</div>`}
       <div class="no-print" style="display:flex;gap:8px;margin-top:10px"><button class="btn" onclick="window.print()">Print</button><button class="btn" onclick="fdExport()">CSV</button><button class="btn ghost" onclick="fdLoad(true)">Refresh</button></div></section>
     <section class="card"><h2>Changes <span class="tiny mut">${logs.length}</span></h2>
-      <div class="tiny mut" style="margin-bottom:8px">Every edit or delete of a record in this pot, and every start set, with who and when. Nobody can change this list.</div>
-      ${logs.length ? `<div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>When</th><th>What</th><th class="n">Amount</th><th>By</th></tr></thead><tbody>${logHtml}</tbody></table></div>` : `<div class="mut small">No changes in this period.</div>`}</section>`, { back: "#/today" });
+      <div class="tiny mut" style="margin-bottom:8px">Tap an expense in the list above to correct it. Every edit or delete of a record in this pot, and every start set, with who and when. Nobody can change this list.</div>
+      ${logs.length ? `<div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>When</th><th>What</th><th class="n">Amount</th><th>By</th></tr></thead><tbody>${logHtml}</tbody></table></div>` : `<div class="mut small">No changes in this period.</div>`}</section>${exHistory()}${exSheet()}`, { back: "#/today" });
 }
 function fdStart(kind) {
   const p = fdPot(FD.pot);
@@ -221,7 +221,7 @@ function spSheet(day, mine) {
   return `<div class="sp-sheet"><div class="sp-sh-head"><img src="brand/rb-lockup-line-light.svg" alt="Rocket Boracay"><div>Daily expense report<b>${esc(new Date(day + "T00:00:00").toLocaleDateString("en-PH", { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}</b></div></div>
     ${blocks ? `<table><thead><tr><th style="width:19mm">Time</th><th style="width:20mm">SI #</th><th style="width:44mm">Supplier</th><th>Item</th><th class="n" style="width:26mm">Amount</th></tr></thead>${blocks}</table>` : `<div>No expenses recorded for this day.</div>`}
     <div class="sp-sh-sum"><h3>Expense box</h3><table><tbody>
-      ${line("Beginning cash", num(start))}${inn ? line("Money in", num(inn)) : ""}
+      ${line("Beginning cash", num(start))}${fdSources(rs).map(([k, v]) => line("Money in · from " + esc(k), num(v))).join("")}
       <tr><td colspan="2" style="border-bottom:none;padding-top:8px"><b>Expenses</b></td></tr>
       ${SP_ORDER.map(([k, l]) => line(esc(l), num(sum(of(k))), "i")).join("")}${order.slice(SP_ORDER.length).map(([k, l]) => line(esc(l), num(sum(of(k))), "i")).join("")}
       ${line("<b>Total expenses</b>", `<b>${num(sum(mine))}</b>`)}${FD_POTS.filter(([k]) => k !== "office_fund" && mine.some(r => r.party === k)).map(([k, l]) => line("Paid from " + esc(l) + ", not from the Expense box", "− " + num(sum(mine.filter(r => r.party === k))))).join("")}${outOther ? line("Other money out of the box", num(outOther)) : ""}
@@ -231,7 +231,7 @@ function spSheet(day, mine) {
 }
 function viewSpend() {
   if (!moneyOK()) return shell("Expense", "", `<div class="alert info">For the office and the owners only.</div>`, { back: "#/today" });
-  if (!FD.sp) spStart(); fdLoad();
+  if (!FD.sp) spStart(); fdLoad(); exLoad();
   if (FD.one && FD.data) return viewOneForm();   /* v0.55.0: the one form for an expense or a bill (oneform-v2.js) */
   const s = FD.sp;
   const day = s.day, mine = fdRows(null).filter(r => r.kind === "spent" && r.day === day);
@@ -243,7 +243,7 @@ function viewSpend() {
     if (!rs.length && !cnt) return null;
     const inn = fdR(rs.filter(r => +r.amount > 0).reduce((a, r) => a + +r.amount, 0)), out = fdR(-rs.filter(r => +r.amount < 0).reduce((a, r) => a + +r.amount, 0));
     const end = p.as_of != null && rs.length && rs[0].bal != null ? fdR(+rs[0].bal) : null, start = end == null ? null : fdR(end - inn + out);
-    return { name: fdPotName(k), start, inn, out, end, counted: cnt ? +cnt.counted : null, diff: cnt && end != null ? fdR(+cnt.counted - end) : null }; }).filter(Boolean);
+    return { k, src: fdSources(rs), to: rs.filter(r => r.kind === "out").map(r => fdPotName(r.other || "")), started: p.as_of != null, name: fdPotName(k), start, inn, out, end, counted: cnt ? +cnt.counted : null, diff: cnt && end != null ? fdR(+cnt.counted - end) : null }; }).filter(Boolean);
   const sp = (FD.data && FD.data.store_paid) || [], c = FD.claim;
   const spList = sp.map(r => `<div class="sp-row"><div class="sp-main"><div class="tiny mut">${esc(fdStoreName(r.store))} · delivered ${esc(dayName(r.day))}</div>${esc(r.supplier || "")}${r.invoice ? ` <span class="mut">no. ${esc(String(r.invoice).replace(/^0+(?=\d)/, ""))}</span>` : ""}<div class="tiny mut">${esc(r.what || "")}${r.by ? " · " + esc(r.by) : ""}${r.photo ? ` · <a href="#" onclick="fdPhoto('${esc(r.photo)}');return false">photo</a>` : ""}</div>
       ${c && c.id === r.id ? `<div class="sp-claim"><div class="tiny mut">Paid from</div><div class="chips">${FD_POTS.map(([k, l]) => `<button class="chip ${c.pot === k ? "info" : ""}" onclick="FD.claim.pot='${k}';render()">${esc(l)}</button>`).join("")}</div>
@@ -252,24 +252,24 @@ function viewSpend() {
       <div class="sp-amt">${fdP(+r.total)}</div></div>`).join("");
   return shell("Expense", "what the office pays in cash", FD_PRINT + `<style>.sp-row{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line,#e5e5e5)}.sp-main{flex:1;min-width:0}.sp-amt{flex:none;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
       .sp-claim{margin-top:8px;padding:10px;border:1px solid var(--line,#e5e5e5);border-radius:10px;max-width:420px;box-sizing:border-box}.sp-claim .in{width:100%;box-sizing:border-box}.sp-mine{margin-top:6px;white-space:nowrap}</style>
-    ${SP_SHEET_CSS}${spSheet(day, mine)}
+    ${SP_SHEET_CSS}${spSheet(day, mine)}${exCard()}${(() => { const b = boxes.find(x => x.k === "office_fund"); return b ? fdShortHint("office_fund", b.started ? (b.end != null && b.end < 0 ? -b.end : 0) : b.out - b.inn, day, b.started) : ""; })()}
     <section class="card no-print"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary" onclick="ofStart('paid_now')">+ Expense</button><button class="btn" onclick="ofStart('bill')">+ Bill</button>
         <label class="tiny mut" style="margin-left:auto">Day <input class="in" type="date" style="width:auto;display:inline-block" max="${today()}" value="${esc(s.day)}" onchange="FD.sp.day=this.value||today();render()"></label></div>
       <div class="tiny mut" style="margin-top:6px">One form for both: store, lines with quantity, payment, photo.</div></section>
     <section class="card no-print"><h2>${esc(dayName(day))} <span class="tiny mut">${mine.length} · ${fdP(tot)}</span></h2>
-      ${mine.length ? `<div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>Store</th><th>What</th><th>From</th><th class="n">Amount</th></tr></thead><tbody>${mine.map(r => `<tr><td>${esc(r.store)}</td><td>${esc(r.what || "")}<div class="tiny mut">${esc(r.by || "")}</div></td><td class="mut">${esc(fdPotName(r.party))}</td><td class="n">${fdP(-r.amount)}</td></tr>`).join("")}
+      ${mine.length ? `<div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>Store</th><th>What</th><th>From</th><th class="n">Amount</th></tr></thead><tbody>${mine.map(r => `<tr${r.ref ? ` class="extap" onclick="exOpen('${esc(r.ref)}')" title="Edit this expense"` : ""}><td>${esc(r.store)}</td><td>${esc(r.what || "")}${r.ref && exOpenFor(r.ref) ? " " + chip("warn", "waiting for Stefan") : ""}<div class="tiny mut">${esc(r.by || "")}</div></td><td class="mut">${esc(fdPotName(r.party))}</td><td class="n">${fdP(-r.amount)}</td></tr>`).join("")}
         <tr class="tot"><td colspan="3">Total</td><td class="n">${fdP(tot)}</td></tr></tbody></table></div>` : `<div class="mut small">Nothing recorded for this day yet.</div>`}
-      <div class="tiny mut no-print" style="margin-top:6px">Every store's purchases paid from the office pots on this day, including those the stores enter.</div>
+      <div class="tiny mut no-print" style="margin-top:6px">Every store's purchases paid from the office pots on this day, including those the stores enter. Tap a line to correct it.</div>
       ${mine.length ? `<div class="no-print" style="display:flex;gap:8px;margin-top:10px"><button class="btn primary" onclick="window.print()">Print the report</button><button class="btn ghost" onclick="fdLoad(true)">Refresh</button></div>` : ""}</section>
     ${byStore.length ? `<section class="card no-print"><h2>By store</h2><div class="fd-scroll"><table class="fd-tbl"><tbody>${byStore.map(([l, v, n]) => `<tr><td>${esc(l)} <span class="tiny mut">${n}</span></td><td class="n">${fdP(v)}</td></tr>`).join("")}
         <tr class="tot"><td>Total</td><td class="n">${fdP(tot)}</td></tr></tbody></table></div></section>` : ""}
     ${boxes.length ? `<section class="card no-print"><h2>The boxes on this day</h2><div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>Box</th><th class="n">Start of day</th><th class="n">In</th><th class="n">Out</th><th class="n">Should hold</th><th class="n">Counted</th><th class="n">Difference</th></tr></thead><tbody>
-        ${boxes.map(b => `<tr><td>${esc(b.name)}</td><td class="n">${fdP(b.start)}</td><td class="n">${b.inn ? fdP(b.inn) : ""}</td><td class="n">${b.out ? fdP(b.out) : ""}</td><td class="n">${fdP(b.end)}</td><td class="n">${fdP(b.counted)}</td><td class="n">${b.diff == null ? "—" : b.diff === 0 ? "0.00" : (b.diff > 0 ? "+" : "−") + fdP(Math.abs(b.diff))}</td></tr>`).join("")}</tbody></table></div>
+        ${boxes.map(b => `<tr><td>${esc(b.name)}</td><td class="n">${fdP(b.start)}</td><td class="n">${b.inn ? fdP(b.inn) + `<div class="tiny mut">from ${esc(b.src.map(x => x[0]).join(", "))}</div>` : ""}</td><td class="n">${b.out ? fdP(b.out) + (b.to.length ? `<div class="tiny mut">to ${esc([...new Set(b.to)].join(", "))}</div>` : "") : ""}</td><td class="n">${fdP(b.end)}</td><td class="n">${fdP(b.counted)}</td><td class="n">${b.diff == null ? "—" : b.diff === 0 ? "0.00" : (b.diff > 0 ? "+" : "−") + fdP(Math.abs(b.diff))}</td></tr>`).join("")}</tbody></table></div>
         ${boxes.some(b => b.end == null) ? `<div class="tiny mut" style="margin-top:6px">A box with no start shows no balance yet.</div>` : ""}</section>` : ""}
     <section class="card no-print"><h2>Entered by the stores <span class="tiny mut">${sp.length} · paid from store cash · last 3 weeks</span></h2>
       <div class="tiny mut" style="margin-bottom:8px">Did you pay one of these from your box? Tap <b>I paid this</b>. Do not enter it again.</div>
       ${FD.undo ? `<div class="alert info" style="margin-bottom:8px">Moved to ${esc(fdPotName(FD.undo.pot))}: ${esc(FD.undo.label)}. <a href="#" onclick="spClaimUndo();return false">Undo</a></div>` : ""}
-      ${sp.length ? `<div>${spList}</div>` : `<div class="mut small">Nothing: no store entry is marked as paid from store cash.</div>`}</section>`, { back: "#/fund" });
+      ${sp.length ? `<div>${spList}</div>` : `<div class="mut small">Nothing: no store entry is marked as paid from store cash.</div>`}</section>${exSheet()}`, { back: "#/fund" });
 }
 /* v0.53.0 (migration 080): the office takes over a store's paid-now entry: which box paid, and on which day. The delivery day stays. */
 function spClaim(id) { FD.claim = { id, pot: (FD.sp && FD.sp.from !== "store_fund" && FD_POTS.some(p => p[0] === FD.sp.from) ? FD.sp.from : "office_fund"), day: today(), busy: false }; FD.undo = null; render(); }
@@ -381,4 +381,155 @@ function rcDupOf(supplier, invoice, id) {
   const hit = (S.receipts || []).find(r => r.id !== id && r.supplier && r.supplier.toLowerCase() === s && rcInvKey(r.invoice) === k)
     || ((typeof BP !== "undefined" && BP.all) || []).find(b => b.id !== id && b.supplier && b.supplier.toLowerCase() === s && rcInvKey(b.invoice) === k);
   return hit ? `${hit.store || curStore()}, ${dayName(hit.day)}` : null;
+}
+
+/* ============ v0.60.0 (2026-12-16, migration 085; Stefan: "we should be able to edit expenses, probably with an approval process" → "Yes, build it") ============
+   The office (owners, Chris, Cherry) opens an expense from Office cash or from the Expense day list.
+   Supplier, store, category, invoice no. and note are saved at once. Amount, day, box and delete move cash: for the office they become a request
+   an owner approves or refuses; an owner's own change is applied at once. Every change is a row in expense_change; money_log keeps logging the receipt.
+   Bills are not edited here (check, release, pay). A closed month stays closed. An expense with item lines keeps its amount (the lines are corrected under Records). */
+const EX = { list: null, at: 0, loading: false, form: null, dev: [], seq: 0 };
+const EX_KEYS = { supplier: "Supplier", store: "Store", account: "Category", invoice: "Invoice no.", note: "What", total: "Amount", day: "Day", pot: "Paid from" };
+const exOpenList = () => (EX.list || []).filter(c => c.status === "open");
+const exOpenFor = ref => exOpenList().find(c => c.ref === ref);
+const exWho = k => typeof bpWho === "function" ? bpWho(k) : (k || "");
+const exAcct = c => { const a = (typeof ACCOUNTS !== "undefined" ? ACCOUNTS : []).find(x => x.code === c); return a ? a.name : (c || "—"); };
+const exVal = (k, v) => v == null || v === "" ? "—" : k === "total" ? fdP(+v) : k === "pot" ? fdPotName(v) : k === "store" ? fdStoreName(v) : k === "account" ? exAcct(v) : k === "day" ? dayName(String(v).slice(0, 10)) : String(v);
+const exDesc = c => c.action === "delete" ? `Delete ${fdP(+((c.was || {}).total || 0))}` : Object.keys(c.patch || {}).map(k => `${EX_KEYS[k] || k}: ${exVal(k, (c.was || {})[k])} → ${exVal(k, c.patch[k])}`).join(" · ");
+async function exCall(fn, args) {
+  if (fdDev()) return exDev(fn, args);
+  try { const r = await sb.rpc(fn, args); return r.error ? { error: r.error.message || String(r.error) } : { data: r.data }; } catch (x) { return { error: x.message || String(x) }; }
+}
+async function exLoad(force) {
+  if (!moneyOK() || EX.loading || (!force && EX.list && Date.now() - EX.at < 60e3)) return;
+  EX.loading = true; const r = await exCall("os_expense_changes", { p_days: 30 }); EX.loading = false; EX.at = Date.now();
+  const had = JSON.stringify(EX.list); EX.list = r.error ? (EX.list || []) : (r.data || []);
+  if (JSON.stringify(EX.list) !== had && /^(#\/(fund|spend|today)?)?$/.test(location.hash || "") && !EX.form) render();
+}
+async function exOpen(ref) {
+  EX.form = { ref, state: "loading" }; render();
+  const r = await exCall("os_expense_get", { p_ref: ref });
+  if (!EX.form || EX.form.ref !== ref) return;
+  if (r.error) { EX.form = null; toast("Could not open: " + r.error); render(); return; }
+  const c = r.data;
+  EX.form = { ref, state: "ok", cur: c, why: "", del: false, busy: false,
+    v: { supplier: c.supplier || "", store: c.store, account: c.account || "", invoice: c.invoice || "", note: c.note || "", total: c.total == null ? "" : String(+c.total), day: String(c.day).slice(0, 10), pot: c.pot } };
+  render();
+}
+function exClose() { EX.form = null; render(); }
+function exSheet() {
+  const f = EX.form; if (!f) return "";
+  const wrap = body => `<div class="sheet-bg exbg" onclick="if(event.target===this)exClose()"><div class="sheet exsheet" role="dialog" aria-label="Edit the expense">${body}</div></div>`;
+  const head = sub => `<div class="exhead"><div><b>Edit expense</b>${sub ? ` <span class="mut">· ${sub}</span>` : ""}</div><button class="btn ghost sm" aria-label="Close" onclick="exClose()">${ic("x-close", "sm")}</button></div>`;
+  if (f.state === "loading") return wrap(head("") + `<div class="mut small">Loading…</div>`);
+  const c = f.cur, v = f.v, m = role() === "master", o = c.open, hasLines = +c.lines > 0;
+  const inp = (k, label, attrs = "") => `<div class="field"><label>${label}</label><input class="in" ${attrs} value="${esc(v[k])}" oninput="EX.form.v.${k}=this.value"></div>`;
+  const sel = (k, label, opts, dis) => `<div class="field"><label>${label}</label><select class="in" ${dis ? "disabled" : ""} onchange="EX.form.v.${k}=this.value">${opts.map(([val, l]) => `<option value="${esc(val)}" ${v[k] === val ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>`;
+  const accts = (typeof ACCOUNTS !== "undefined" ? ACCOUNTS : []).filter(a => a.active !== false || a.code === v.account).map(a => [a.code, a.name]);
+  if (v.account && !accts.some(a => a[0] === v.account)) accts.push([v.account, v.account]);
+  const stores = FD_STORES.some(s => s[0] === v.store) ? FD_STORES : FD_STORES.concat([[v.store, v.store]]);
+  const pots = FD_POTS.some(p => p[0] === v.pot) ? FD_POTS.map(p => [p[0], p[1]]) : FD_POTS.map(p => [p[0], p[1]]).concat([[v.pot, fdPotName(v.pot)]]);
+  const openBox = o ? `<div class="alert warn exwait"><div><b>Waiting for Stefan</b> · ${esc(exDesc({ action: o.action, patch: o.patch, was: Object.assign({ total: c.total }, c) }))}<div class="tiny">${esc(exWho(o.by))}: ${esc(o.why || "")}</div></div>
+      <div class="bpbtns">${m ? `<button class="btn primary sm" onclick="exDecide(${o.id},true)">Approve</button><button class="btn sm" onclick="exDecide(${o.id},false)">Refuse</button>` : o.mine ? `<button class="btn sm" onclick="exDecide(${o.id},false)">Take back</button>` : ""}</div></div>` : "";
+  if (c.closed) return wrap(head(esc(fdStoreName(c.store))) + `<div class="alert info">This month is closed for ${esc(fdStoreName(c.store))}, so this expense cannot be changed.</div>`);
+  const del = f.del ? `<div class="exdel"><div class="field"><label>Why is it deleted</label><input class="in" id="exWhy" placeholder="e.g. entered twice" value="${esc(f.why)}" oninput="EX.form.why=this.value"></div>
+      <div class="bpbtns"><button class="btn primary" ${f.busy ? "disabled" : ""} onclick="exSave(true)">${f.busy ? "Saving…" : m ? "Delete now · " + fdP(+c.total) : "Ask Stefan to delete · " + fdP(+c.total)}</button><button class="btn ghost" onclick="EX.form.del=false;render()">Back</button></div></div>`
+    : `<div class="field"><label>Why ${m ? "(for a change of amount, day or box)" : "(needed for amount, day or box)"}</label><input class="in" id="exWhy" placeholder="e.g. the receipt says 1,250" value="${esc(f.why)}" oninput="EX.form.why=this.value"></div>
+      <div class="bpbtns"><button class="btn primary" style="flex:1" ${f.busy ? "disabled" : ""} onclick="exSave(false)">${f.busy ? "Saving…" : "Save"}</button><button class="btn ghost" onclick="exClose()">Cancel</button></div>
+      <div style="margin-top:10px"><a href="#" class="tiny" onclick="EX.form.del=true;EX.form.why='';render();return false">${m ? "Delete this expense" : "Ask to delete this expense"}</a></div>`;
+  return wrap(head(`${esc(fdStoreName(c.store))} · ${esc(dayName(String(c.day).slice(0, 10)))} · ${fdP(+c.total)}`) + openBox + (f.del ? `<div class="small" style="margin:8px 0"><b>${esc(c.supplier || "—")}</b> · ${esc(c.note || c.items || "")}</div>` + del : `
+    <div class="exlab">Saved at once</div>
+    <div class="exgrid">${`<div class="field"><label>Supplier</label><input class="in" list="exSups" value="${esc(v.supplier)}" oninput="EX.form.v.supplier=this.value"><datalist id="exSups">${(typeof SUPPLIERS !== "undefined" ? SUPPLIERS : []).map(n => `<option value="${esc(n)}">`).join("")}</datalist></div>`}
+      ${sel("store", "Store", stores, hasLines)}${sel("account", "Category", [["", "— none —"]].concat(accts))}${inp("invoice", "Invoice no.")}</div>
+    ${hasLines ? `<div class="tiny mut" style="margin:-2px 0 8px">Items: ${esc(c.items || "")}. The store and the amount follow the item lines; Hannah corrects those under Stock → Records.</div>` : inp("note", "What")}
+    <div class="exlab">${m ? "Amount, day and box" : "Needs Stefan's OK"}</div>
+    <div class="exgrid"><div class="field"><label>Amount ₱</label><input class="in num" inputmode="decimal" ${hasLines ? "disabled" : ""} value="${esc(v.total)}" oninput="EX.form.v.total=this.value"></div>
+      <div class="field"><label>Day paid</label><input class="in" type="date" max="${today()}" value="${esc(v.day)}" onchange="EX.form.v.day=this.value"></div>${sel("pot", "Paid from", pots)}</div>
+    ${del}`));
+}
+async function exSave(del) {
+  const f = EX.form; if (!f || f.busy || f.state !== "ok") return; const c = f.cur, v = f.v, why = (f.why || "").trim();
+  let patch;
+  if (del) { if (why.length < 3) return toast("Write why it is deleted."); patch = { delete: true }; }
+  else {
+    const tot = parseFloat(String(v.total).replace(/,/g, ""));
+    if (!(+c.lines > 0) && !(tot > 0)) return toast("Type the amount.");
+    if (!v.day || v.day > today()) return toast("Pick the day.");
+    patch = { supplier: v.supplier.trim(), store: v.store, account: v.account || "", invoice: v.invoice.trim(), day: v.day, pot: v.pot };
+    if (!(+c.lines > 0)) { patch.note = v.note.trim(); patch.total = Math.round(tot * 100) / 100; }
+    const hard = (patch.total != null && patch.total !== +c.total) || v.day !== String(c.day).slice(0, 10) || v.pot !== c.pot;
+    if (hard && why.length < 3) { const e = document.getElementById("exWhy"); if (e) e.focus(); return toast("Write why: the amount, the day or the box changes."); }
+  }
+  f.busy = true; render();
+  const r = await exCall("os_expense_save", { p_ref: f.ref, p_patch: patch, p_why: why || null });
+  if (r.error) { f.busy = false; toast("Not saved: " + r.error); render(); return; }
+  const d = r.data || {}, asked = d.asked || [], saved = d.saved || [];
+  EX.form = null;
+  toast(d.deleted ? "Deleted." : d.nothing ? "Nothing changed." : asked.includes("delete") ? "Stefan was asked to delete it." : asked.length ? `${saved.length ? "Saved. " : ""}${asked.map(k => EX_KEYS[k] || k).join(", ")}: waiting for Stefan's OK.` : "Saved.");
+  await Promise.all([fdLoad(true), exLoad(true)]); render();
+}
+async function exDecide(id, ok) {
+  if (EX.deciding) return; EX.deciding = true;
+  const r = await exCall("os_expense_decide", { p_id: id, p_ok: ok, p_note: null }); EX.deciding = false;
+  if (r.error) { toast("Not done: " + r.error); return; }
+  const s = (r.data || {}).status; EX.form = null;
+  toast(s === "approved" ? "Approved and applied." : s === "withdrawn" ? "Taken back." : (r.data || {}).gone ? "The expense is no longer there." : "Refused.");
+  await Promise.all([fdLoad(true), exLoad(true)]); render();
+}
+/* the open requests: an owner approves here; the office sees what waits */
+function exCard() {
+  const L = exOpenList(); if (!L.length) return "";
+  const m = role() === "master";
+  return `<section class="card no-print exreq"><h2>${m ? "To approve" : "Waiting for Stefan"} <span class="tiny mut">${L.length} expense change${L.length === 1 ? "" : "s"}</span></h2>
+    ${L.map(c => `<div class="exrow"><div class="exmain"><div class="tiny mut">${esc(fdStoreName(c.store))} · ${esc(exWho(c.by))} · ${esc(dayName(String(c.at).slice(0, 10)))} ${fdTime(c.at)}</div>
+        <a href="#" onclick="exOpen('${esc(c.ref)}');return false">${esc((c.was || {}).label || "expense")}</a> <span class="mut">${fdP(+((c.was || {}).total || 0))}</span>
+        <div><b>${esc(exDesc(c))}</b></div><div class="tiny mut">Why: ${esc(c.why || "")}</div></div>
+      <div class="exact">${m ? `<button class="btn primary sm" onclick="exDecide(${c.id},true)">Approve</button><button class="btn sm" onclick="exDecide(${c.id},false)">Refuse</button>` : c.mine ? `<button class="btn sm" onclick="exDecide(${c.id},false)">Take back</button>` : ""}</div></div>`).join("")}</section>`;
+}
+function exHistory() {
+  const L = (EX.list || []).filter(c => c.status !== "open").slice(0, 30); if (!L.length) return "";
+  const st = { approved: ["ok", "approved"], applied: ["", "saved"], refused: ["bad", "refused"], withdrawn: ["", "taken back"] };
+  return `<section class="card no-print"><h2>Expense changes <span class="tiny mut">${L.length} · last 30 days · every box</span></h2>
+    <div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>When</th><th>Expense</th><th>Change</th><th>By</th><th>Status</th></tr></thead><tbody>${L.map(c => `<tr><td class="mut">${esc(dayName(String(c.at).slice(0, 10)))}<div class="tiny">${fdTime(c.at)}</div></td>
+      <td>${esc((c.was || {}).label || "")}<div class="tiny mut">${esc(fdStoreName(c.store))}</div></td><td>${esc(exDesc(c))}${c.why ? `<div class="tiny mut">${esc(c.why)}</div>` : ""}</td><td>${esc(exWho(c.by))}</td>
+      <td>${chip((st[c.status] || ["", c.status])[0], (st[c.status] || ["", c.status])[1])}${c.status !== "applied" && c.decided_by ? `<div class="tiny mut">${esc(exWho(c.decided_by))}</div>` : ""}</td></tr>`).join("")}</tbody></table></div></section>`;
+}
+/* the dev page has no database: the same rules on the sample rows */
+function exDev(fn, a) {
+  const rows = (FD.data && FD.data.rows) || [], row = ref => rows.find(r => r.ref === ref && r.kind === "spent"), me = window.DB_ME || (role() === "master" ? "stefan" : "cherry"), m = role() === "master";
+  const cur = r => ({ ref: r.ref, store: r.store, kind: "other", day: r.day, delivered: r.day, total: -r.amount, pot: r.party, supplier: r.supplier || "", invoice: r.invoice || "", account: r.account || "", note: r.item || "", lines: 0, items: null, by: r.by, closed: false });
+  const apply = (r, p) => { if ("supplier" in p) r.supplier = p.supplier; if ("store" in p) r.store = p.store; if ("account" in p) r.account = p.account; if ("invoice" in p) r.invoice = p.invoice; if ("note" in p) r.item = p.note;
+    if ("total" in p) r.amount = -p.total; if ("day" in p) r.day = p.day; if ("pot" in p) r.party = p.pot; r.what = `${r.supplier || ""}: ${r.item || ""}`; r.bal = null; };
+  const add = (r, action, patch, was, why, status) => { const c = { id: ++EX.seq, ref: r.ref, store: r.store, action, patch, was: Object.assign({ label: `${r.supplier || ""} · ${r.item || ""}`, total: -r.amount }, was), why, at: new Date().toISOString(), status, mine: true, by: me, decided_by: status === "open" ? null : me, decided_at: null, note: null }; EX.dev.unshift(c); return c; };
+  if (fn === "os_expense_changes") return { data: EX.dev.slice().sort((x, y) => (y.status === "open") - (x.status === "open")) };
+  if (fn === "os_expense_get") { const r = row(a.p_ref); if (!r) return { error: "expense not found" }; const o = EX.dev.find(c => c.ref === r.ref && c.status === "open"); return { data: Object.assign(cur(r), { open: o ? { id: o.id, action: o.action, patch: o.patch, why: o.why, at: o.at, mine: o.by === me, by: o.by } : null }) }; }
+  if (fn === "os_expense_save") { const r = row(a.p_ref); if (!r) return { error: "expense not found" }; const c = cur(r), p = a.p_patch, free = {}, hard = {};
+    if (p.delete) { if (m) { add(r, "delete", {}, {}, a.p_why, "applied"); rows.splice(rows.indexOf(r), 1); return { data: { ok: true, deleted: true } }; }
+      EX.dev.filter(x => x.ref === r.ref && x.status === "open").forEach(x => x.status = "withdrawn"); return { data: { ok: true, asked: ["delete"], request: add(r, "delete", {}, {}, a.p_why, "open").id } }; }
+    ["supplier", "store", "account", "invoice", "note"].forEach(k => { if (k in p && (p[k] || "") !== (c[k] || "")) free[k] = p[k]; });
+    if ("total" in p && +p.total !== +c.total) hard.total = +p.total; if ("day" in p && p.day !== c.day) hard.day = p.day; if ("pot" in p && p.pot !== c.pot) hard.pot = p.pot;
+    if (!Object.keys(free).length && !Object.keys(hard).length) return { data: { ok: true, nothing: true } };
+    if (m) { Object.assign(free, hard); Object.keys(hard).forEach(k => delete hard[k]); }
+    const was = o => Object.fromEntries(Object.keys(o).map(k => [k, c[k]])); let req = null;
+    if (Object.keys(free).length) { add(r, "edit", free, was(free), a.p_why, "applied"); apply(r, free); }
+    if (Object.keys(hard).length) { EX.dev.filter(x => x.ref === r.ref && x.status === "open").forEach(x => x.status = "withdrawn"); req = add(r, "edit", hard, was(hard), a.p_why, "open").id; }
+    return { data: { ok: true, saved: Object.keys(free), asked: Object.keys(hard), request: req } }; }
+  if (fn === "os_expense_decide") { const c = EX.dev.find(x => x.id === a.p_id); if (!c || c.status !== "open") return { error: "this request is already decided" };
+    if (!m) { if (a.p_ok) return { error: "only an owner approves or refuses a change" }; c.status = "withdrawn"; return { data: { ok: true, status: "withdrawn" } }; }
+    c.decided_by = me; if (!a.p_ok) { c.status = "refused"; return { data: { ok: true, status: "refused" } }; }
+    const r = row(c.ref); if (!r) { c.status = "refused"; return { data: { ok: true, status: "refused", gone: true } }; }
+    if (c.action === "delete") rows.splice(rows.indexOf(r), 1); else apply(r, c.patch); c.status = "approved"; return { data: { ok: true, status: "approved" } }; }
+  return { error: "unknown " + fn };
+}
+
+/* ---- v0.60.0 (Stefan, 16 Dec: the Expense box paid ₱4,704 more than came in on 15 Dec; the rest came from the Supplier fund): where the money in came from, and a way to record a top-up from another box ---- */
+const fdSources = rs => { const o = {}; rs.filter(r => +r.amount > 0).forEach(r => { const k = r.kind === "run" ? "Morning run" : fdPotName(r.other || ""); o[k] = fdR((o[k] || 0) + +r.amount); }); return Object.entries(o); };
+function fdTopUp(pot, amount, day) {
+  FD.pot = pot; location.hash = "#/fund";
+  setTimeout(() => { fdStart("in"); Object.assign(FD.form, { from: pot === "supplier_fund" ? "stefan" : "supplier_fund", amount: fdR(amount), day: day || today() }); render(); }, 120);
+}
+function fdShortHint(pot, short, day, started) {
+  if (!(short > 0.005)) return "";
+  return `<div class="alert warn no-print fdshort"><span>The <b>${esc(fdPotName(pot))}</b> paid <b>${fdP(short)}</b> more than ${started ? "it held" : "came in"}${day ? " on " + esc(dayName(day)) : ""}.${started ? "" : " No start is set for this box, so the app does not know what was in it before."} If the money came from another box, record it, so both boxes are right.</span>
+    <button class="btn primary sm" onclick="fdTopUp('${pot}',${fdR(short)},'${day || ""}')">Money in from another box</button></div>`;
 }

@@ -697,3 +697,14 @@ button.cn-tl:hover{background:var(--surf2)}
   .wrap .grid2.g1 > .card{flex:0 0 44%; min-width:0}
 }
 @media print{ .fd-pots2{display:none} }
+
+/* v0.60.0: edit an expense (fund-v2.js) */
+.fd-tbl tr.extap{cursor:pointer}.fd-tbl tr.extap:hover td{background:var(--surf2)}
+.exbg{align-items:center}.exsheet{max-width:640px;width:96vw;max-height:92vh;overflow:auto;border-radius:16px;box-sizing:border-box}
+.exhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.exlab{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin:12px 0 6px}
+.exgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.exsheet .field{min-width:0}.exsheet .in{width:100%;box-sizing:border-box}
+.exwait{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
+.exrow{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}.exrow:first-of-type{border-top:none}.exmain{min-width:0;flex:1}.exact{display:flex;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.fdshort{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+@media (max-width:520px){.exbg{align-items:flex-end}.exsheet{width:100vw;max-height:94vh;border-radius:16px 16px 0 0}.exgrid{grid-template-columns:1fr}.exrow{flex-direction:column}.exact{justify-content:flex-start}}
