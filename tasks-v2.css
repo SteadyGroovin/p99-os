@@ -101,3 +101,12 @@
 /* v0.26.0: iPad portrait — the board scrolls sideways, three columns in view, each wide enough to read; laptop and iPad landscape — all five fit */
 @media (min-width:700px) and (max-width:1099px){ .tkboard{grid-template-columns:repeat(5, 248px); scroll-snap-type:x mandatory} .tkcol{scroll-snap-align:start} }
 @media (min-width:1100px){ .tkboard{grid-template-columns:repeat(5, minmax(168px, 1fr))} }
+/* v0.58.0 — the filters in one group; on a phone one line that swipes, under the Add row */
+.tkf{display:flex; flex-wrap:wrap; gap:8px; align-items:center; min-width:0}
+@media (max-width:720px){
+  .tkf{flex:1 1 100%; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none}
+  .tkf::-webkit-scrollbar{display:none}
+  .tkf > *{flex:none}
+  .tkpage > *{min-width:0} .tkbar{min-width:0; max-width:100%}
+  .tkbar .tkf select.in{flex:none; min-width:110px}
+}

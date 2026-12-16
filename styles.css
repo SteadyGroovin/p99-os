@@ -681,3 +681,19 @@ button.cn-tl:hover{background:var(--surf2)}
 .alert.info.slim.open{white-space:normal; overflow:visible}
 .alert.info.slim.open::after{content:"\25B4"}
 @media print{ .alert.info.slim{white-space:normal} .alert.info.slim::after{content:""} }
+/* v0.58.0 — slim tops for Office cash and Stock (Stefan, 16 Dec) */
+.fbar.swipe{flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none} .fbar.swipe::-webkit-scrollbar{display:none}
+.fd-pots2{display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; margin:0 0 8px; padding:1px} .fd-pots2::-webkit-scrollbar{display:none}
+.fd-pot2{flex:1 0 auto; min-width:112px; text-align:left; border:1px solid var(--line); background:var(--surf); border-radius:10px; padding:6px 22px 6px 10px; display:flex; flex-direction:column; gap:1px; position:relative; color:inherit}
+.fd-pot2 .l{font-size:12px; line-height:16px; color:var(--mut); white-space:nowrap}
+.fd-pot2 .v{font-size:16px; line-height:22px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap}
+.fd-pot2 .v.no{font-size:13px; font-weight:500; color:var(--mut)}
+.fd-pot2.on{border-color:var(--p99); box-shadow:0 0 0 1px var(--p99)}
+.fd-pot2 i{position:absolute; top:9px; right:9px; width:8px; height:8px; border-radius:50%; background:var(--warn-dot)} .fd-pot2 i.bad{background:var(--bad-dot)}
+@media (max-width:720px){
+  .skact.one{display:flex; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; gap:8px} .skact.one::-webkit-scrollbar{display:none}
+  .skact.one .btn{flex:none; min-height:36px; height:36px; padding:0 12px; font-size:13px; white-space:nowrap}
+  .wrap .grid2.g1{display:flex; overflow-x:auto; scrollbar-width:none} .wrap .grid2.g1::-webkit-scrollbar{display:none}
+  .wrap .grid2.g1 > .card{flex:0 0 44%; min-width:0}
+}
+@media print{ .fd-pots2{display:none} }

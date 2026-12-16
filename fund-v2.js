@@ -79,12 +79,11 @@ function viewFund() {
   fdLoad();
   if (!FD.data) return shell("Office cash", "every pot, where the money came from", FD.state === "fail" ? `<div class="alert bad">Could not load: ${esc(FD.err)}</div><button class="btn" onclick="fdLoad(true)">Try again</button>` : `<div class="mut small">Loading…</div>`, { back: "#/today" });
   const m = role() === "master";
-  const tiles = FD_POTS.map(([k, l, sub]) => { const p = fdPot(k), c = p.count; const started = p.as_of != null;
+  /* v0.58.0 (Stefan, 16 Dec: the top of the pages takes too much room): the boxes are one slim row that swipes on a phone (name, balance, a dot when the last count differs);
+     the start and the last count of the chosen box moved into its card below. Before: six tall cards and five big buttons, 883 px on a phone. */
+  const tiles = FD_POTS.map(([k, l]) => { const p = fdPot(k), c = p.count; const started = p.as_of != null;
     const diff = c && c.expected != null ? fdR(+c.counted - +c.expected) : null;
-    return `<div class="fd-pot ${FD.pot === k ? "on" : ""}" onclick="FD.pot='${k}';render()"><div class="small mut">${esc(l)}${sub ? " · " + esc(sub) : ""}</div>
-      <div class="fd-big">${started ? fdP(+p.balance) : `<span class="mut" style="font-size:15px;font-weight:500">not started</span>`}</div>
-      <div class="tiny mut">${started ? `start ${fdP(+p.opening)} on ${esc(dayName(p.as_of))}` : "count it, then an owner sets the start"}</div>
-      ${c ? `<div class="tiny" style="margin-top:4px">Counted ${fdP(+c.counted)} on ${esc(dayName(c.day))}${diff == null ? "" : diff === 0 ? " " + chip("ok", "matches") : " " + chip(Math.abs(diff) < 50 ? "warn" : "bad", (diff > 0 ? "+" : "−") + fdP(Math.abs(diff)))}</div>` : ""}</div>`; }).join("");
+    return `<button class="fd-pot2 ${FD.pot === k ? "on" : ""}" onclick="FD.pot='${k}';render()"><span class="l">${esc(l)}</span><span class="v ${started ? "" : "no"}">${started ? fdP(+p.balance) : "not started"}</span>${diff ? `<i class="${Math.abs(diff) < 50 ? "" : "bad"}" title="the last count differs"></i>` : ""}</button>`; }).join("");
   const p = fdPot(FD.pot), all = fdRows(FD.pot), rows = fdRange(all);
   const inn = rows.filter(r => +r.amount > 0), out = rows.filter(r => +r.amount < 0);
   const sumIn = fdR(inn.reduce((a, r) => a + +r.amount, 0)), sumOut = fdR(-out.reduce((a, r) => a + +r.amount, 0));
@@ -103,16 +102,16 @@ function viewFund() {
   const logHtml = logs.map(l => `<tr><td class="mut">${esc(dayName(l.day))}<div class="tiny">${fdTime(l.at)}</div></td><td>${esc(actL[l.action] || l.action)} · ${esc(kndL[l.kind] || l.kind)}${l.store ? " · " + esc(fdStoreName(l.store)) : ""}<div class="tiny mut">${esc(l.what || "")}</div></td>
     <td class="n">${l.before != null ? fdP(+l.before) : "—"} → ${l.after != null ? fdP(+l.after) : l.action === "delete" ? "deleted" : "—"}</td><td>${esc(l.by || "")}</td></tr>`).join("");
   const rngs = [["today", "Today"], ["week", "7 days"], ["run", "This half-month"], ["d30", "30 days"], ["all", "Since start"]];
+  const pc = p.count, pdiff = pc && pc.expected != null ? fdR(+pc.counted - +pc.expected) : null, potSub = (FD_POTS.find(x => x[0] === FD.pot) || [])[2];
+  const potLine = `<div class="tiny mut" style="margin:0 0 8px">${potSub ? esc(potSub) + " · " : ""}${p.as_of != null ? `start ${fdP(+p.opening)} on ${esc(dayName(p.as_of))}` : "not started: count it, then an owner sets the start"}${pc ? ` · counted ${fdP(+pc.counted)} on ${esc(dayName(pc.day))}${pdiff == null ? "" : pdiff === 0 ? " " + chip("ok", "matches") : " " + chip(Math.abs(pdiff) < 50 ? "warn" : "bad", (pdiff > 0 ? "+" : "−") + fdP(Math.abs(pdiff)))}` : ""}</div>`;
   const f = FD.form;
   return shell("Office cash", "every pot, where the money came from", FD_PRINT + `
     <div class="fd-print-head"><h2>${esc(fdPotName(FD.pot))} · ${esc((rngs.find(x => x[0] === FD.range) || [])[1] || "")} · printed ${esc(dayName(today()))}</h2></div>
-    <section class="card no-print"><div class="fd-pots">${tiles}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-        <button class="btn primary" onclick="fdStart('in')">+ Money in</button><button class="btn" onclick="fdStart('count')">Count ${esc(fdPotName(FD.pot).toLowerCase())}</button>
-        <button class="btn" onclick="fdStart('out')">Move out</button>${m ? `<button class="btn ghost" onclick="fdStart('start')">Set start</button>` : ""}<button class="btn ghost" onclick="go('#/spend')">Record expense</button></div></section>
+    <div class="fd-pots2 no-print">${tiles}</div>
+    <div class="fbar swipe no-print"><button class="btn primary" onclick="fdStart('in')">+ Money in</button><button class="btn" onclick="fdStart('count')">Count</button><button class="btn" onclick="fdStart('out')">Move out</button>${m ? `<button class="btn" onclick="fdStart('start')">Set start</button>` : ""}<button class="btn" onclick="go('#/spend')">Expense</button></div>
     ${f ? fdFormHtml() : ""}
-    <section class="card"><h2>${esc(fdPotName(FD.pot))}</h2>
-      <div class="chips no-print" style="margin-bottom:10px">${rngs.map(([k, l]) => `<button class="chip ${FD.range === k ? "info" : ""}" onclick="FD.range='${k}';render()">${l}</button>`).join("")}</div>
+    <section class="card"><h2>${esc(fdPotName(FD.pot))}</h2>${potLine}
+      <div class="fbar no-print"><div class="ftabs">${rngs.map(([k, l]) => `<button class="${FD.range === k ? "on" : ""}" onclick="FD.range='${k}';render()">${l}</button>`).join("")}</div></div>
       <div class="fd-scroll"><table class="fd-tbl"><tbody>
         ${startBal != null ? `<tr><td>At the start</td><td class="n">${fdP(startBal)}</td></tr>` : ""}
         <tr><td>Money in</td><td class="n fd-in">${fdP(sumIn)}</td></tr>${Object.entries(src).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td class="tiny mut" style="padding-left:20px">from ${esc(k)}</td><td class="n tiny mut">${fdP(v)}</td></tr>`).join("")}

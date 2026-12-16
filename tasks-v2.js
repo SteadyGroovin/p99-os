@@ -193,12 +193,12 @@ function viewTasks() {
       <input class="in" list="tkareas" placeholder="Area" value="${esc(TK.qa.area)}" oninput="TK.qa.area=this.value" aria-label="Area">${tkAreaList()}
       <select class="in" aria-label="Due" onchange="TK.qa.due=this.value">${dueOpts.map(([v, l]) => `<option value="${v}" ${(TK.qa.due || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       <a class="tiny" href="#/task/new" onclick="ntask={title:TK.qa.title,detail:'',owner:TK.qa.owner||'',due:TK.qa.due,store:TK.qa.store||(TK.venue!=='all'?TK.venue:'GROUP'),area:TK.qa.area,status:'open'}">More detail ›</a></div></div>`;
-  const bar = `<div class="tkbar">${c2tabs([["board", "Board"], ["list", "List"]], TK.view, "tkView")}
+  const bar = `<div class="tkbar"><div class="tkf">${c2tabs([["board", "Board"], ["list", "List"]], TK.view, "tkView")}
     <select class="in" aria-label="Owner" onchange="tkSet('owner',this.value)"><option value="all">Everyone</option>${owners.map(o => `<option value="${o}" ${TK.owner === o ? "selected" : ""}>${esc(fname(o) || o)}</option>`).join("")}<option value="none" ${TK.owner === "none" ? "selected" : ""}>No owner</option></select>
     <select class="in" aria-label="Area" onchange="tkSet('area',this.value)"><option value="all">All areas</option>${areas.map(a => `<option ${TK.area === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
     <div class="tkq"><button class="${TK.quick === "overdue" ? "on" : ""} ${od.length ? "bad" : ""}" onclick="tkQuick('overdue')">Overdue <span class="n">${od.length}</span></button><button class="${TK.quick === "mine" ? "on" : ""}" onclick="tkQuick('mine')">Mine</button></div>
-    ${TK.view === "list" ? `${c2tabs([["due", "By due date"], ["person", "By person"]], TK.listBy, "tkListBy")}${c2tabs([["active", "To do"], ["done", "Done"], ["all", "All"]], TK.show, "tkShow")}` : ""}
-    ${add}</div>`;
+    ${TK.view === "list" ? `${c2tabs([["due", "By due date"], ["person", "By person"]], TK.listBy, "tkListBy")}${c2tabs([["active", "To do"], ["done", "Done"], ["all", "All"]], TK.show, "tkShow")}` : ""}</div>
+    ${add}</div>`;   /* v0.58.0: the filters are one group (.tkf) that swipes in one line on a phone */
   const ts = tkFiltered();
   const body = TK.view === "board" ? tkBoard(ts, d) : (tkList(ts, d) || `<div class="card mut small">Nothing in this view.</div>`);
   const sub = `${act.length} open · ${od.length ? `<span class="band-bad">${od.length} overdue</span> · ` : ""}${wt.length} waiting · ${dw.length} done this week · ${TK.venue === "all" ? "every venue" : esc(tkShort(TK.venue))}`;
