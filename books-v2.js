@@ -55,7 +55,10 @@ const acPick = (store, keep) => acFor(store).filter(a => (a.active !== false && 
 const acLabel = a => (a.no ? a.no + " · " : "") + a.name;
 const acQuick = (store, old) => acPick(store).find(a => a.code === old) || acPick(store).find(a => (a.was || []).includes(old));   /* a quick chip keeps working on a new chart */
 const acMove = (store, code) => { if (!code) return ""; const L = acFor(store); if (L.some(a => a.code === code)) return code; const m = L.find(a => (a.was || []).includes(code) && a.active !== false && a.pick !== false); if (m) return m.code;
-  const back = ((ACCOUNTS.find(a => a.code === code) || {}).was || []).find(w => L.some(a => a.code === w)); return back || ""; };
+  const src = ACCOUNTS.find(a => a.code === code) || {}, ok = a => a.active !== false && a.pick !== false;
+  const same = src.store ? L.find(a => a.store && a.no === src.no && a.name === src.name && ok(a)) : null; if (same) return same.code;   /* v0.63.0: from one store's chart to another's: the same account there … */
+  const via = (src.was || []).map(w => L.find(a => (a.was || []).includes(w) && ok(a) && a.no !== "9990")).find(Boolean); if (via) return via.code;          /* … or the one that replaces the same old category */
+  const back = (src.was || []).find(w => L.some(a => a.code === w)); return back || ""; };
 function acOptions(store, cur) {
   const L = acPick(store, cur), groups = [...new Set(L.map(a => a.grp))];
   const other = cur && !L.some(a => a.code === cur) ? `<option value="${esc(cur)}" selected>${esc(acName(cur))} (old list)</option>` : "";
