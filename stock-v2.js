@@ -281,6 +281,17 @@ function skReadCard() {
 
 /* v0.12 money side of a delivery: paid now (expense, from which fund) or bill (supplier on terms → 1–15 / 16–end run) */
 function skDefaultPay(sup, kind) { if (kind === "purchase") return "paid_now"; const i = SUPPLIER_INFO[sup]; return i && i.pay_mode === "terms" ? "bill" : i && i.pay_mode === "paid_now" ? "paid_now" : null; }
+/* v0.62.0 (Stefan, 16 Dec: nine Burger Kong deliveries of "paid now" suppliers were saved as bills): a supplier set to "paid now" asks before Bill is taken */
+const skCashSup = () => { const i = SUPPLIER_INFO[rc.supplier]; return rc.kind === "delivery" && !!i && i.pay_mode === "paid_now"; };
+function skPickBill() { if (skCashSup() && rc.bill_sure !== rc.supplier) { rc.bill_ask = true; render(); return; } rc.pay_mode = "bill"; render(); }
+function skBillAnswer(paid) { rc.bill_ask = false; if (paid) { rc.pay_mode = "paid_now"; rc.bill_sure = null; } else { rc.bill_sure = rc.supplier; rc.pay_mode = "bill"; } render(); }
+function skBillAsk() {
+  if (!skCashSup()) return "";
+  if (rc.bill_ask) return `<div class="alert warn" style="margin-top:8px"><b>${esc(rc.supplier)} is normally paid in cash.</b> Was this delivery paid already?
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn primary sm" onclick="skBillAnswer(true)">Yes, it was paid</button><button class="btn sm" onclick="skBillAnswer(false)">No, not paid yet: bill</button></div></div>`;
+  if (rc.pay_mode === "bill") return `<div class="tiny mut" style="margin-top:4px">${esc(rc.supplier)} is normally paid in cash. <a href="#" onclick="skBillAnswer(true);return false">It was paid: change to Paid now</a></div>`;
+  return "";
+}
 function skPickSupplier(s) { rc.supplier = s; rc.pay_mode = skDefaultPay(s, rc.kind) || rc.pay_mode; rc.po = null; render(); }
 function skOrdToCount(it, qty, unit) {   /* an order line (buy units) → the count units the pad and the stock use */
   if (unit == null || unit === it.unit) return qty; if (unit === it.buyUnit && it.buyQty) return qty * it.buyQty;
@@ -359,7 +370,7 @@ function viewReceive() {
       <div class="field"><label>Total on the receipt (₱, required)</label><input class="in num" inputmode="decimal" value="${esc(rc.total)}" placeholder="${priced.length ? fmt(Math.round(tot * 100) / 100) : "e.g. 1250"}" oninput="rc.total=this.value" onchange="render()"><div class="tiny mut" style="margin-top:4px">The grand total at the bottom of the invoice (Total amount due).</div>${rc.read && rc.read.total != null && rc.read.total === String(rc.total) ? `<div class="tiny band-warn" style="margin-top:2px">From the photo. Check it against the paper.</div>` : ""}</div>
       ${(() => { const c = totOk ? skRcCheck(rc.lines, parseFloat(rc.total)) : null; return c ? `<div class="alert ${c.ok ? "ok" : "warn"}">${esc(c.txt)}</div>` : ""; })()}
       <div class="field"><label>Invoice / SI / DR number</label><input class="in" value="${esc(rc.invoice)}" placeholder="if the paper has one" oninput="rc.invoice=this.value" onchange="render()">${rc.read && rc.read.invoice != null && rc.read.invoice === rc.invoice ? `<div class="tiny band-warn" style="margin-top:2px">From the photo. Check it against the paper.</div>` : ""}</div>
-      <div class="field"><label>Payment (required)</label><div class="seg"><button class="btn ${rc.pay_mode === "paid_now" ? "on" : ""}" onclick="rc.pay_mode='paid_now';render()">Paid now</button><button class="btn ${rc.pay_mode === "bill" ? "on" : ""}" ${rc.kind === "purchase" ? "disabled" : ""} onclick="rc.pay_mode='bill';render()">Bill (pay later)</button></div>
+      <div class="field"><label>Payment (required)</label><div class="seg"><button class="btn ${rc.pay_mode === "paid_now" ? "on" : ""}" onclick="rc.pay_mode='paid_now';render()">Paid now</button><button class="btn ${rc.pay_mode === "bill" ? "on" : ""}" ${rc.kind === "purchase" ? "disabled" : ""} onclick="skPickBill()">Bill (pay later)</button></div>${skBillAsk()}
         ${rc.pay_mode === "paid_now" ? `<div class="chips" style="margin-top:8px">${PAY_SOURCES.map(([k, l]) => `<button class="chip ${rc.pay_source === k ? "info" : ""}" onclick="rc.pay_source='${k}';render()">${l}</button>`).join("")}</div><div class="tiny mut" style="margin-top:4px">Who paid. It becomes an expense of that fund.</div>`
           : rc.pay_mode === "bill" ? `<div class="tiny mut" style="margin-top:4px">Goes into the ${esc(skRunLabel(today()))} run of ${esc(rc.supplier || "the supplier")}. Keep the paper with today's unpaid receipts.</div>` : ""}</div></section>
     ${rc.kind !== "pullout" && !(skReaderOn() && !rc.edit) ? `<div>${photoPick(rc.kind === "purchase" ? "Photo of the receipt (required)" : "Photo of the invoice or goods (required)", "rc.photo=id;render()", rc.photo)}${thumb(rc.photo, "big")}</div>` : ""}

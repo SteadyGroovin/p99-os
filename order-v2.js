@@ -257,7 +257,7 @@ function bpPanel(b) {
       <div class="bpxph">${ph ? `<a href="${ph}" target="_blank" rel="noopener" title="Open the photo full size"><img src="${ph}" alt="invoice photo"></a>` : `<div class="bpnoph">${b.photo ? "Photo still loading" : "No invoice photo"}</div>`}</div>
       <div class="bpxin"><div class="tiny mut">Invoice ${esc(b.invoice || "—")} · run ${esc(b.run || "—")}${b.due ? ` · paid around ${esc(dayName(b.due))}` : ""}${b.by ? ` · received by ${esc(bpWho(b.by))}` : ""}</div>
         ${lines}${b.note && it.length ? `<div class="tiny mut" style="margin-top:4px">${esc(b.note)}</div>` : ""}
-        <div class="bpxact">${acts}<button class="btn ghost sm" onclick="bpOpen('${b.id}')">Full view</button></div></div>
+        <div class="bpxact">${acts}<button class="btn ghost sm" onclick="bpOpen('${b.id}')">Full view</button></div>${bpCashBit(b)}</div>
     </div></td></tr>`;
 }
 
@@ -294,7 +294,7 @@ function bpSheet() {
         <div class="bptotal num">${peso(+b.total)}</div>
         ${itemsTbl}
         ${b.note && b.items && b.items.length ? `<div class="tiny mut" style="margin-top:6px">${esc(b.note)}</div>` : ""}
-        <div class="bpact">${acts}</div>
+        <div class="bpact">${acts}</div>${bpCashBit(b, true)}
       </div>
     </div></div></div>`;
 }
@@ -544,4 +544,49 @@ async function mnSave() {
   MN.skipped = res.data.skipped || []; MN.edit = {};
   toast(`${res.data.saved} saved${res.data.suppliers ? `, ${res.data.suppliers} supplier${res.data.suppliers === 1 ? "" : "s"} set` : ""}. The order list and alerts use them now.`);
   if (typeof Sync !== "undefined" && Sync.reload) await Sync.reload(); render();
+}
+
+
+/* ============ v0.62.0 (2026-12-16, migration 088; Stefan on Arseliza bill 36199, Burger Kong: "This is actually an expense, but it was recorded as a bill") ============
+   "Paid in cash: not a bill" on a bill turns it into a paid expense: who paid (one of the six boxes), the day, and why. Office only (owner, admin, finance);
+   a released bill only by an owner. The change is a row under "Expense changes" (fund page), where an owner can put it back. A supplier set to "paid now" shows a hint on its bills. */
+const BP_CASH_WHY = "Paid in cash on delivery, saved as a bill by mistake";
+const bpCashOdd = b => { const i = b && typeof SUPPLIER_INFO !== "undefined" ? SUPPLIER_INFO[b.supplier] : null; return !!(i && i.pay_mode === "paid_now"); };
+const bpCashCan = b => (role() === "master" || (typeof officeLogin === "function" && officeLogin())) && !b.paid_on && (!b.released_on || role() === "master");
+function bpCashBit(b, big) {
+  if (b.paid_on) return ""; const odd = bpCashOdd(b), can = bpCashCan(b); if (!odd && !can) return "";
+  return `<div class="bpcash">${odd ? `<div class="alert warn bpsm">${esc(b.supplier)} is normally paid in cash. ${can ? "If this one was paid on delivery, it is an expense, not a bill." : "If this one was paid on delivery, tell the office: they turn it into an expense."}</div>` : ""}
+    ${can ? `<div><button class="btn ${big ? "" : "sm"} ${odd ? "" : "ghost"}" onclick="bpCashSheet('${b.id}')">Paid in cash: not a bill</button></div>` : ""}</div>`;
+}
+function bpCashSheet(id) {
+  const b = bpRows().find(x => x.id === id); if (!b) return; const old = document.getElementById("bp-cash"); if (old) old.remove();
+  const pots = typeof FD_POTS !== "undefined" ? FD_POTS : [["office_fund", "Expense box"]];
+  const d = document.createElement("div"); d.className = "sheet-bg"; d.id = "bp-cash";
+  d.innerHTML = `<div class="card" style="max-width:440px;width:100%;margin:auto;margin-top:8vh;max-height:88vh;overflow:auto" onclick="event.stopPropagation()"><h2>Paid in cash · ${peso(+b.total)}</h2>
+    <div class="mut small" style="margin-bottom:10px">${esc(b.supplier || "")} · ${esc(BP_STORE[b.store] || b.store)} · ${esc(dayName(b.day))}${b.invoice ? " · invoice " + esc(b.invoice) : ""}. It leaves the bills and becomes an expense of the box you pick.</div>
+    <div class="field"><label>Who paid</label><div class="chips" id="bp-cash-from">${pots.map(([k, l], i) => `<button class="chip ${i === 0 ? "info" : ""}" data-k="${k}" onclick="document.querySelectorAll('#bp-cash-from .chip').forEach(c=>c.classList.remove('info'));this.classList.add('info')">${esc(l)}</button>`).join("")}</div></div>
+    <div class="field"><label>Day paid</label><input class="in" type="date" id="bp-cash-day" max="${today()}" value="${esc(String(b.day).slice(0, 10))}"></div>
+    <div class="field"><label>Why it is not a bill</label><input class="in" id="bp-cash-why" value="${esc(BP_CASH_WHY)}"></div>
+    <div style="display:flex;gap:8px"><button class="btn primary" style="flex:1" onclick="bpCashDo()">Save as paid expense</button><button class="btn ghost" onclick="document.getElementById('bp-cash').remove()">Cancel</button></div></div>`;
+  d.onclick = () => d.remove(); d.dataset.id = id; document.body.appendChild(d);
+}
+async function bpCashDo() {
+  const d = document.getElementById("bp-cash"); if (!d || bpCashDo.busy) return; const id = d.dataset.id, b = bpRows().find(x => x.id === id); if (!b) return d.remove();
+  const chipEl = d.querySelector("#bp-cash-from .chip.info"), pot = chipEl ? chipEl.dataset.k : "office_fund", day = d.querySelector("#bp-cash-day").value || String(b.day).slice(0, 10), why = d.querySelector("#bp-cash-why").value.trim();
+  if (day > today()) return toast("Pick a day up to today.");
+  if (!why) return toast("Write why this is not a bill.");
+  if (bpLive()) {
+    bpCashDo.busy = true; let r; try { r = await sb.rpc("os_bill_to_paid", { p_receipt: id, p_pot: pot, p_day: day, p_why: why }); } catch (x) { r = { error: x }; } bpCashDo.busy = false;
+    if (r.error) return toast("Not saved: " + (r.error.message || r.error));
+  } else if (typeof EX !== "undefined") {   /* the test page has no database: the same change on the sample rows */
+    EX.dev.unshift({ id: ++EX.seq, ref: id, store: b.store, action: "edit", patch: { mode: "paid_now", pot, day }, why, at: new Date().toISOString(), status: "applied", mine: true, by: window.DB_ME || (role() === "master" ? "stefan" : "cherry"), decided_by: null, decided_at: null, note: null,
+      was: { mode: "bill", pot: null, day: b.day, label: `${b.supplier || ""} · ${bpItemsText(b)}`.slice(0, 90), total: +b.total, bill: { run: b.run || null, due: b.due || null, checked_on: b.checked_on || null, checked_by: b.checked_by || null, check_note: b.check_note || null, released_on: b.released_on || null } } });
+  }
+  if (BP.all) BP.all = BP.all.filter(x => x.id !== id);
+  MONEY.forEach(m => { if (m.id === id) Object.assign(m, { mode: "paid_now", source: pot, run: null, due: null, checked_on: null, checked_by: null, check_note: null, released_on: null }); });
+  delete bpSel[id]; delete BP.open[id]; delete BP.done[id];
+  if (BP.queue) { BP.queue = BP.queue.filter(x => x !== id); if (!BP.queue.length) BP.queue = null; else BP.pos = Math.min(BP.pos, BP.queue.length - 1); }
+  if (typeof SL !== "undefined") SL.data = {};
+  d.remove(); toast(`Saved as a paid expense of ${typeof fdPotName === "function" ? fdPotName(pot) : pot}.`); render();
+  if (typeof exLoad === "function") exLoad(true); if (typeof fdLoad === "function" && typeof FD !== "undefined" && FD.data) fdLoad(true);
 }

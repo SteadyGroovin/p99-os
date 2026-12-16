@@ -389,12 +389,12 @@ function rcDupOf(supplier, invoice, id) {
    an owner approves or refuses; an owner's own change is applied at once. Every change is a row in expense_change; money_log keeps logging the receipt.
    Bills are not edited here (check, release, pay). A closed month stays closed. An expense with item lines keeps its amount (the lines are corrected under Records). */
 const EX = { list: null, at: 0, loading: false, form: null, dev: [], seq: 0 };
-const EX_KEYS = { supplier: "Supplier", store: "Store", account: "Category", invoice: "Invoice no.", note: "What", total: "Amount", day: "Day", pot: "Paid from" };
+const EX_KEYS = { supplier: "Supplier", store: "Store", account: "Category", invoice: "Invoice no.", note: "What", total: "Amount", day: "Day", pot: "Paid from", mode: "Payment" };   /* mode: a bill turned into a paid expense, or back (v0.62.0, migration 088) */
 const exOpenList = () => (EX.list || []).filter(c => c.status === "open");
 const exOpenFor = ref => exOpenList().find(c => c.ref === ref);
 const exWho = k => typeof bpWho === "function" ? bpWho(k) : (k || "");
 const exAcct = c => { const a = (typeof ACCOUNTS !== "undefined" ? ACCOUNTS : []).find(x => x.code === c); return a ? a.name : (c || "—"); };
-const exVal = (k, v) => v == null || v === "" ? "—" : k === "total" ? fdP(+v) : k === "pot" ? fdPotName(v) : k === "store" ? fdStoreName(v) : k === "account" ? exAcct(v) : k === "day" ? dayName(String(v).slice(0, 10)) : String(v);
+const exVal = (k, v) => v == null || v === "" ? "—" : k === "mode" ? (v === "bill" ? "Bill" : "Paid in cash") : k === "total" ? fdP(+v) : k === "pot" ? fdPotName(v) : k === "store" ? fdStoreName(v) : k === "account" ? exAcct(v) : k === "day" ? dayName(String(v).slice(0, 10)) : String(v);
 const exDesc = c => c.action === "delete" ? `Delete ${fdP(+((c.was || {}).total || 0))}` : Object.keys(c.patch || {}).map(k => `${EX_KEYS[k] || k}: ${exVal(k, (c.was || {})[k])} → ${exVal(k, c.patch[k])}`).join(" · ");
 async function exCall(fn, args) {
   if (fdDev()) return exDev(fn, args);
@@ -494,7 +494,16 @@ function exHistory() {
   return `<section class="card no-print"><h2>Expense changes <span class="tiny mut">${L.length} · last 30 days · every box</span></h2>
     <div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>When</th><th>Expense</th><th>Change</th><th>By</th><th>Status</th></tr></thead><tbody>${L.map(c => `<tr><td class="mut">${esc(dayName(String(c.at).slice(0, 10)))}<div class="tiny">${fdTime(c.at)}</div></td>
       <td>${esc((c.was || {}).label || "")}<div class="tiny mut">${esc(fdStoreName(c.store))}</div></td><td>${esc(exDesc(c))}${c.why ? `<div class="tiny mut">${esc(c.why)}</div>` : ""}</td><td>${esc(exWho(c.by))}</td>
-      <td>${chip((st[c.status] || ["", c.status])[0], (st[c.status] || ["", c.status])[1])}${c.status !== "applied" && c.decided_by ? `<div class="tiny mut">${esc(exWho(c.decided_by))}</div>` : ""}</td></tr>`).join("")}</tbody></table></div></section>`;
+      <td>${chip((st[c.status] || ["", c.status])[0], (st[c.status] || ["", c.status])[1])}${c.status !== "applied" && c.decided_by ? `<div class="tiny mut">${esc(exWho(c.decided_by))}</div>` : ""}${role() === "master" && c.status === "applied" && (c.patch || {}).mode === "paid_now" && !(EX.list || []).some(x => x.ref === c.ref && x.id > c.id && (x.patch || {}).mode) ? `<div style="margin-top:4px"><button class="btn ghost sm" onclick="exBackToBill('${esc(c.ref)}')">Back to bill</button></div>` : ""}</td></tr>`).join("")}</tbody></table></div></section>`;
+}
+/* v0.62.0 (migration 088): an owner puts a bill that was turned into a paid expense back among the bills, as it was */
+async function exBackToBill(ref) {
+  if (EX.deciding) return; EX.deciding = true;
+  const r = await exCall("os_paid_back_to_bill", { p_receipt: ref, p_why: "put back as a bill" }); EX.deciding = false;
+  if (r.error) { toast("Not done: " + r.error); return; }
+  toast("It is a bill again, as it was.");
+  if (typeof SL !== "undefined") SL.data = {}; if (typeof BP !== "undefined") { BP.at = 0; if (typeof bpLoad === "function") bpLoad(true); }
+  await Promise.all([fdLoad(true), exLoad(true)]); render();
 }
 /* the dev page has no database: the same rules on the sample rows */
 function exDev(fn, a) {
@@ -503,6 +512,12 @@ function exDev(fn, a) {
   const apply = (r, p) => { if ("supplier" in p) r.supplier = p.supplier; if ("store" in p) r.store = p.store; if ("account" in p) r.account = p.account; if ("invoice" in p) r.invoice = p.invoice; if ("note" in p) r.item = p.note;
     if ("total" in p) r.amount = -p.total; if ("day" in p) r.day = p.day; if ("pot" in p) r.party = p.pot; r.what = `${r.supplier || ""}: ${r.item || ""}`; r.bal = null; };
   const add = (r, action, patch, was, why, status) => { const c = { id: ++EX.seq, ref: r.ref, store: r.store, action, patch, was: Object.assign({ label: `${r.supplier || ""} · ${r.item || ""}`, total: -r.amount }, was), why, at: new Date().toISOString(), status, mine: true, by: me, decided_by: status === "open" ? null : me, decided_at: null, note: null }; EX.dev.unshift(c); return c; };
+  if (fn === "os_paid_back_to_bill") { if (!m) return { error: "only an owner turns an expense back into a bill" };
+    const c = EX.dev.find(x => x.ref === a.p_receipt && x.status === "applied" && (x.patch || {}).mode === "paid_now"), mr = MONEY.find(x => x.id === a.p_receipt);
+    if (!c || !mr || mr.mode !== "paid_now") return { error: "this expense was never a bill" };
+    Object.assign(mr, { mode: "bill", source: null }, c.was.bill || {});
+    EX.dev.unshift({ id: ++EX.seq, ref: c.ref, store: c.store, action: "edit", patch: { mode: "bill" }, was: { mode: "paid_now", pot: c.patch.pot, day: c.patch.day, label: c.was.label, total: c.was.total }, why: a.p_why, at: new Date().toISOString(), status: "applied", mine: true, by: me, decided_by: null, decided_at: null, note: null });
+    return { data: { ok: true } }; }
   if (fn === "os_expense_changes") return { data: EX.dev.slice().sort((x, y) => (y.status === "open") - (x.status === "open")) };
   if (fn === "os_expense_get") { const r = row(a.p_ref); if (!r) return { error: "expense not found" }; const o = EX.dev.find(c => c.ref === r.ref && c.status === "open"); return { data: Object.assign(cur(r), { open: o ? { id: o.id, action: o.action, patch: o.patch, why: o.why, at: o.at, mine: o.by === me, by: o.by } : null }) }; }
   if (fn === "os_expense_save") { const r = row(a.p_ref); if (!r) return { error: "expense not found" }; const c = cur(r), p = a.p_patch, free = {}, hard = {};

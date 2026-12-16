@@ -717,3 +717,5 @@ button.cn-tl:hover{background:var(--surf2)}
 .sltbl{width:100%;border-collapse:collapse;font-size:13px}.sltbl th,.sltbl td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}.sltbl th{font-weight:600;white-space:nowrap}.sltbl td.n,.sltbl th.n{text-align:right;font-variant-numeric:tabular-nums}
 .sltbl tr.extap{cursor:pointer}.sltbl tr.extap:hover td{background:var(--surf2)}
 .sltbl td:first-child{white-space:nowrap}
+/* v0.62.0: "Paid in cash: not a bill" on a bill (order-v2.js) */
+.bpcash{display:grid;gap:6px;margin-top:10px}
