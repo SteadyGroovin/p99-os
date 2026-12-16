@@ -710,7 +710,7 @@ button.cn-tl:hover{background:var(--surf2)}
 @media (max-width:520px){.exbg{align-items:flex-end}.exsheet{width:100vw;max-height:94vh;border-radius:16px 16px 0 0}.exgrid{grid-template-columns:1fr}.exrow{flex-direction:column}.exact{justify-content:flex-start}}
 
 /* v0.61.0: chart of accounts per business (books-v2.js) */
-.actbl td{vertical-align:top}.actbl .acno{width:48px;white-space:nowrap;padding-right:4px}.actbl td.n{white-space:nowrap}
+.actbl td{vertical-align:top}.actbl td.wrapc,.actbl td.wrapc .sub2{overflow-wrap:anywhere}.actbl .acno{width:48px;white-space:nowrap;padding-right:4px}.actbl td.n{white-space:nowrap}
 /* v0.61.0: transactions on the supplier page (suppliers-v2.js) */
 .sltbl td{vertical-align:top}.sltbl .slwhat{max-width:520px;white-space:normal;overflow-wrap:anywhere}.sltbl td.n{white-space:nowrap}
 @media (max-width:520px){.sltbl .slwhat{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}
