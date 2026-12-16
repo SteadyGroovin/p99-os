@@ -6,7 +6,7 @@
 let ACCOUNTS = [], OPENINGS = [], CLOSED = [], RECIPES = [];
 function booksRefresh(L) { if (!L) return; ACCOUNTS = L.accounts || ACCOUNTS; OPENINGS = L.openings || OPENINGS; CLOSED = L.closed || CLOSED; RECIPES = L.recipes || RECIPES; if (typeof MEMBERS !== "undefined" && L.members) MEMBERS = L.members; }
 booksRefresh(window.OS_LOADED);
-const acName = code => (ACCOUNTS.find(a => a.code === code) || {}).name || code || "—";
+const acName = code => { const a = ACCOUNTS.find(x => x.code === code); return a ? (a.no ? a.no + " · " : "") + a.name : code || "—"; };
 const isClosed = day => !!day && CLOSED.includes(String(day).slice(0, 7));
 
 /* ---------- Other purchases ---------- */
@@ -18,8 +18,7 @@ function viewPurchases() {
     .map(r => ({ id: r.id, day: r.day, supplier: r.supplier, total: r.total, mode: r.pay_mode, source: r.pay_source, account: r.account, lines: r.description, pending: true })))
     .sort((a, b) => a.day < b.day ? 1 : -1);
   const src = Object.fromEntries(PAY_SOURCES);
-  const groups = [...new Set(ACCOUNTS.filter(a => a.active !== false).map(a => a.grp))];
-  const acOpts = `<option value="">— choose —</option>` + groups.map(g => `<optgroup label="${esc(g)}">${ACCOUNTS.filter(a => a.grp === g && a.active !== false).map(a => `<option value="${esc(a.code)}" ${pu.account === a.code ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</optgroup>`).join("");
+  const acOpts = acOptions(curStore(), pu.account);   /* v0.61.0: this store's own accounts when it has a chart */
   const need = []; if (!pu.description.trim()) need.push("what was bought"); if (!(+pu.total > 0)) need.push("the total"); if (!pu.account) need.push("a category"); if (!pu.photo) need.push("a photo of the receipt");
   if (pu.pay_mode === "bill" && !SUPPLIERS.includes(pu.supplier)) need.push("a known supplier for a bill");
   if (isClosed(pu.day)) need.push("a day in an open month");
@@ -45,24 +44,77 @@ function puSave() {
   puStart(); puOpen = false; save(); toast("Purchase saved."); render();
 }
 
-/* ---------- Chart of accounts ---------- */
+/* ---------- Chart of accounts ----------
+   v0.61.0 (2026-12-16, migration 086; Stefan: "depending on which business she is choosing, they have their own account codes and their own
+   chart of accounts ... one by one per business ... build it like Zoho Books"). An account can belong to one store (a.store) and then carries a
+   number, the Zoho Books account type, the old categories it replaces (a.was) and the stock item categories that land in it (a.cats).
+   A store with its own chart offers only that chart; every other store keeps the shared list until its chart is done. Pizza 99 is the first. */
+const acHasChart = store => !!store && ACCOUNTS.some(a => a.store === store);
+const acFor = store => acHasChart(store) ? ACCOUNTS.filter(a => a.store === store) : ACCOUNTS.filter(a => !a.store);
+const acPick = (store, keep) => acFor(store).filter(a => (a.active !== false && a.pick !== false) || a.code === keep);
+const acLabel = a => (a.no ? a.no + " · " : "") + a.name;
+const acQuick = (store, old) => acPick(store).find(a => a.code === old) || acPick(store).find(a => (a.was || []).includes(old));   /* a quick chip keeps working on a new chart */
+const acMove = (store, code) => { if (!code) return ""; const L = acFor(store); if (L.some(a => a.code === code)) return code; const m = L.find(a => (a.was || []).includes(code) && a.active !== false && a.pick !== false); if (m) return m.code;
+  const back = ((ACCOUNTS.find(a => a.code === code) || {}).was || []).find(w => L.some(a => a.code === w)); return back || ""; };
+function acOptions(store, cur) {
+  const L = acPick(store, cur), groups = [...new Set(L.map(a => a.grp))];
+  const other = cur && !L.some(a => a.code === cur) ? `<option value="${esc(cur)}" selected>${esc(acName(cur))} (old list)</option>` : "";
+  return `<option value="">— choose —</option>${other}` + groups.map(g => `<optgroup label="${esc(g)}">${L.filter(a => a.grp === g).map(a => `<option value="${esc(a.code)}" ${cur === a.code ? "selected" : ""}>${esc(acLabel(a))}</option>`).join("")}</optgroup>`).join("");
+}
+const AC_TYPES = ["Cost of Goods Sold", "Expense", "Other Expense", "Other Current Asset", "Fixed Asset", "Other Current Liability", "Equity", "Income", "Other Income"];
+const AC_STORE_NAMES = { MCC: "My Crepes Cafe", DC: "Dragon Crepe", MCBC: "Beach Club", BK: "Burger Kong", P99: "Pizza 99", STO: "Storage", HO: "Office", DH: "Doner House", OK: "O KOKO", SP: "Steampunk" };
+const AC = { tab: null, month: null, tot: {}, loading: {} };
 let acNew = null;
+const acDev = () => typeof sb === "undefined" || !sb.rpc || (window.OS_LOADED && window.OS_LOADED.dev);
+if (acDev() && !ACCOUNTS.length) fetch("dev-accounts.json").then(r => r.json()).then(j => { ACCOUNTS = j.accounts || []; if (typeof render === "function") render(); }).catch(() => { });
+async function acTotals(store, month) {
+  const k = store + "|" + month; if (acDev() || AC.tot[k] || AC.loading[k]) return;
+  AC.loading[k] = true;
+  try { const r = await sb.rpc("os_chart_totals", { p_store: store, p_month: month }); AC.tot[k] = r.error ? { _err: r.error.message || String(r.error) } : (r.data || {}); } catch (x) { AC.tot[k] = { _err: x.message || String(x) }; }
+  AC.loading[k] = false; if ((location.hash || "").startsWith("#/accounts")) render();
+}
 function viewAccounts() {
-  const groups = [...new Set(ACCOUNTS.map(a => a.grp))];
-  return shell("Accounts", "expense categories", `
-    <div class="alert info">The categories of Mike's accounting book. Every purchase and expense gets one, so the downloads land in the right column. Switch off what you don't use; add what is missing.</div>
-    ${groups.map(g => `<section class="card"><h2>${esc(g)}</h2><div class="list">${ACCOUNTS.filter(a => a.grp === g).map(a => `<div class="row"><div class="main"><div class="name">${esc(a.name)}${a.sheet === false ? " " + chip("info", "added here") : ""}</div></div><button class="chip ${a.active !== false ? "ok" : ""}" onclick="acToggle('${esc(a.code)}')">${a.active !== false ? "in use" : "off"}</button></div>`).join("")}</div></section>`).join("")}
-    <section class="card">${acNew ? `<h2>New category</h2><div class="field"><label>Name</label><input class="in" value="${esc(acNew.name)}" oninput="acNew.name=this.value" placeholder="e.g. Uniforms"></div>
-      <div class="field"><label>Group</label><div class="chips">${["Cost of goods", "Supplies", "Operating", "Staff", "Tax", "Other"].map(g => `<button class="chip ${acNew.grp === g ? "info" : ""}" onclick="acNew.grp='${g}';render()">${g}</button>`).join("")}</div></div>
-      <div style="display:flex;gap:8px"><button class="btn primary" style="flex:1" onclick="acSave()">Add category</button><button class="btn ghost" onclick="acNew=null;render()">Cancel</button></div>`
-      : `<button class="btn full" onclick="acNew={name:'',grp:'Operating'};render()">+ New category</button>`}</section>`, { back: "#/money" });
+  const charts = [...new Set(ACCOUNTS.filter(a => a.store).map(a => a.store))];
+  if (AC.tab === null && charts.length) AC.tab = charts.includes(curStore()) ? curStore() : charts[0];
+  if (!AC.month) AC.month = today().slice(0, 7);
+  const st = AC.tab || "", L = acFor(st), groups = [...new Set(L.map(a => a.grp))];
+  const tabs = charts.length ? `<div class="fbar"><div class="ftabs">${charts.map(c => `<button class="${st === c ? "on" : ""}" onclick="AC.tab='${esc(c)}';acNew=null;render()">${esc(AC_STORE_NAMES[c] || c)}</button>`).join("")}<button class="${st === "" ? "on" : ""}" onclick="AC.tab='';acNew=null;render()">Other stores</button></div>
+      ${st ? `<span class="grow"></span><input class="in" type="month" aria-label="Month" style="width:auto;min-height:36px" max="${today().slice(0, 7)}" value="${esc(AC.month)}" onchange="if(this.value){AC.month=this.value;render()}">` : ""}</div>` : "";
+  let body;
+  if (st) {
+    acTotals(st, AC.month);
+    const T = AC.tot[st + "|" + AC.month], money = a => !T || T._err ? "" : T[a.code] ? peso(+T[a.code].total) : "";
+    const sum = T && !T._err ? Object.values(T).reduce((x, v) => x + +v.total, 0) : 0, sortA = L.find(a => a.no === "9990"), ts = T && !T._err && sortA && T[sortA.code];
+    const mName = typeof monthName === "function" ? monthName(AC.month) : AC.month;
+    body = `<div class="alert info">The accounts of ${esc(AC_STORE_NAMES[st] || st)}. An expense for this store offers only these. A delivery needs no choice: each stock item lands in its account by its category.</div>
+      ${acDev() ? `<div class="tiny mut" style="margin:0 0 10px">The test page has no database, so it shows no booked amounts.</div>` : T && T._err ? `<div class="alert warn">Amounts not loaded: ${esc(T._err)}</div>` : !T ? `<div class="tiny mut" style="margin:0 0 10px">Loading ${esc(mName)}…</div>`
+        : `<div class="tiny mut" style="margin:0 0 10px">Booked in ${esc(mName)}: <b>${peso(sum)}</b>${ts ? ` · <b>${peso(+ts.total)}</b> in ${ts.n} entr${ts.n === 1 ? "y" : "ies"} still to sort` : ""}. Bills and paid expenses, by the day on the receipt.</div>`}
+      ${groups.map(g => `<section class="card"><h2>${esc(g)}</h2><div class="itwrap flat"><table class="itbl actbl"><tbody>${L.filter(a => a.grp === g).map(a => `<tr style="cursor:default"><td class="num mut acno">${esc(a.no || "")}</td>
+        <td class="nm wrapc">${esc(a.name)}<div class="sub2 wrap">${esc(a.type || "")}${(a.cats || []).length ? " · stock items: " + esc(a.cats.join(", ")) : ""}${(a.was || []).length ? " · was: " + esc(a.was.map(acName).join(", ")) : ""}${a.pick === false ? " · not in the expense form" : ""}</div></td>
+        <td class="n num">${money(a)}</td><td class="n"><button class="chip ${a.active !== false ? "ok" : ""}" onclick="acToggle('${esc(a.code)}')">${a.active !== false ? "in use" : "off"}</button></td></tr>`).join("")}</tbody></table></div></section>`).join("")}`;
+  } else body = `<div class="alert info">${charts.length ? "The shared list for every store that has no own accounts yet." : "The categories of Mike's accounting book. Every purchase and expense gets one."} Switch off what you don't use; add what is missing.</div>
+    ${groups.map(g => `<section class="card"><h2>${esc(g)}</h2><div class="list">${L.filter(a => a.grp === g).map(a => `<div class="row"><div class="main"><div class="name">${esc(a.name)}${a.sheet === false ? " " + chip("info", "added here") : ""}</div></div><button class="chip ${a.active !== false ? "ok" : ""}" onclick="acToggle('${esc(a.code)}')">${a.active !== false ? "in use" : "off"}</button></div>`).join("")}</div></section>`).join("")}`;
+  const grpList = st ? groups : ["Cost of goods", "Supplies", "Operating", "Staff", "Tax", "Other"];
+  return shell("Accounts", st ? "chart of accounts · " + esc(AC_STORE_NAMES[st] || st) : "expense categories", `${tabs}${body}
+    <section class="card">${acNew ? `<h2>New ${st ? "account" : "category"}</h2>
+      ${st ? `<div class="field"><label>Number</label><input class="in num" inputmode="numeric" maxlength="4" value="${esc(acNew.no)}" oninput="acNew.no=this.value" placeholder="e.g. 6250"></div>` : ""}
+      <div class="field"><label>Name</label><input class="in" value="${esc(acNew.name)}" oninput="acNew.name=this.value" placeholder="e.g. Uniforms"></div>
+      <div class="field"><label>Group</label><div class="chips">${grpList.map(g => `<button class="chip ${acNew.grp === g ? "info" : ""}" onclick="acNew.grp='${esc(g)}';render()">${esc(g)}</button>`).join("")}</div></div>
+      ${st ? `<div class="field"><label>Type (as in Zoho Books)</label><select class="in" onchange="acNew.type=this.value">${AC_TYPES.map(t => `<option ${acNew.type === t ? "selected" : ""}>${t}</option>`).join("")}</select></div>` : ""}
+      <div style="display:flex;gap:8px"><button class="btn primary" style="flex:1" onclick="acSave()">Add ${st ? "account" : "category"}</button><button class="btn ghost" onclick="acNew=null;render()">Cancel</button></div>`
+      : `<button class="btn full" onclick="acNew={name:'',no:'',grp:'Operating',type:'Expense'};render()">+ New ${st ? "account" : "category"}</button>`}</section>`, { back: "#/money" });
 }
 function acToggle(code) { const a = ACCOUNTS.find(x => x.code === code); if (!a) return; a.active = a.active === false; supQueue("account", { code: a.code, name: a.name, grp: a.grp, active: a.active }); render(); }
 function acSave() {
-  const n = (acNew.name || "").trim(); if (n.length < 2) return toast("Type a name.");
-  if (ACCOUNTS.some(a => a.name.toLowerCase() === n.toLowerCase())) return toast(n + " already exists.");
-  const code = n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  ACCOUNTS.push({ code, name: n, grp: acNew.grp, active: true, sheet: false }); supQueue("account", { code, name: n, grp: acNew.grp, active: true }); acNew = null; toast("Category added."); render();
+  const st = AC.tab || "", n = (acNew.name || "").trim(), no = (acNew.no || "").trim(); if (n.length < 2) return toast("Type a name.");
+  if (acFor(st).some(a => a.name.toLowerCase() === n.toLowerCase())) return toast(n + " already exists.");
+  if (st && !/^\d{4}$/.test(no)) return toast("Type a 4-digit number.");
+  if (st && acFor(st).some(a => a.no === no)) return toast("Number " + no + " is taken.");
+  const code = st ? st.toLowerCase() + "-" + no : n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  if (ACCOUNTS.some(a => a.code === code)) return toast(n + " already exists.");
+  const acc = { code, name: n, grp: acNew.grp, active: true, sheet: false }; if (st) Object.assign(acc, { store: st, no, type: acNew.type, was: [], cats: [], pick: true });
+  ACCOUNTS.push(acc);
+  supQueue("account", st ? { code, name: n, grp: acNew.grp, active: true, store: st, no, type: acNew.type } : { code, name: n, grp: acNew.grp, active: true }); acNew = null; toast(st ? "Account added." : "Category added."); render();
 }
 
 /* ---------- Opening balances & month close ---------- */

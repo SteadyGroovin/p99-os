@@ -114,7 +114,8 @@ function viewSupplier(enc) {
   const tc = typeof billsOK === "function" && billsOK() && typeof bpToCheck === "function" ? bpToCheck().filter(b => (b.supplier || "") === name) : [];
   if (typeof billsOK === "function" && billsOK() && typeof bpLoad === "function" && !BP.all) setTimeout(() => bpLoad(), 0);
   const toCheckCard = tc.length ? `<div class="alert warn" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>${tc.length} bill${tc.length === 1 ? "" : "s"} to check</b> · ${peso(tc.reduce((a, b) => a + (+b.total || 0), 0))}</span><button class="btn primary sm" onclick="BP.sup=${esc(JSON.stringify(name))};BP.store='all';bpRange='check';go('#/bills')">Check them</button></div>` : "";
-  return shell(name, i.offers || "supplier", `${toCheckCard}${facts}${form}${salCard(name)}${typeof grpDeliversCard === "function" ? grpDeliversCard(name) : ""}${money}<section class="card"><h2>What we buy <span class="tiny mut">${Object.keys(st.items).length}</span></h2>${itemRows ? `<div class="list">${itemRows}</div>` : `<div class="mut small">No items linked yet.</div>`}</section>${deliveries}`, { back: "#/suppliers" });
+  const office = typeof billsOK === "function" && billsOK();   /* v0.61.0: the office sees every store's transactions with this supplier; a store login keeps its own deliveries */
+  return shell(name, i.offers || "supplier", `${toCheckCard}${office ? slCard(name) : ""}${facts}${form}${salCard(name)}${typeof grpDeliversCard === "function" ? grpDeliversCard(name) : ""}${office ? "" : money}<section class="card"><h2>What we buy <span class="tiny mut">${Object.keys(st.items).length}</span></h2>${itemRows ? `<div class="list">${itemRows}</div>` : `<div class="mut small">No items linked yet.</div>`}</section>${office ? "" : deliveries}${office && typeof exSheet === "function" ? exSheet() : ""}`, { back: "#/suppliers" });
 }
 function supSaveEdit() {
   const e = supEdit; if (!e || (e.name || "").trim().length < 2) return toast("Name required.");
@@ -284,4 +285,50 @@ async function salAdd() {
 async function salDel(a) {
   if (typeof sb !== "undefined" && SAL.id) { const r = await sb.from("supplier_alias").delete().eq("alias", a).eq("supplier_id", SAL.id); if (r.error) return toast("Not removed: " + r.error.message); }
   SAL.rows = (SAL.rows || []).filter(x => x !== a); render();
+}
+
+
+/* ============ v0.61.0 (2026-12-16, migration 087; Stefan: "if you click on the supplier ... you should see the last delivery they did,
+   the last bill they produce, or expenses", as in Zoho Books) ============
+   Transactions on the supplier page: every delivery, bill and paid expense of this supplier in every store, last 12 months, newest first.
+   A paid expense opens its edit sheet (office); a bill goes to Bills for this supplier. A store login does not get this (own store only). */
+const SL = { data: {}, loading: {}, tab: "all", store: "all", show: 30, name: null };
+const slDev = () => typeof sb === "undefined" || !sb.rpc || (window.OS_LOADED && window.OS_LOADED.dev);
+async function slLoad(name, force) {
+  const d = SL.data[name]; if (SL.loading[name] || (!force && d && Date.now() - d.at < 120e3)) return;
+  SL.loading[name] = true; let out;
+  if (slDev()) {   /* the test page: the sample receipts of the store it shows */
+    const lc = name.toLowerCase(), rows = (MONEY || []).filter(m => (m.supplier || "").toLowerCase() === lc).map(m => ({ ref: m.id, store: curStore(), day: m.day, kind: m.kind, mode: m.mode === "bill" ? "bill" : "paid_now",
+      total: +m.total || 0, invoice: m.invoice || null, what: m.lines || "", n: m.kind === "other" ? 0 : 1, pot: m.source || null, account: m.account || null, checked_on: m.checked_on || null, check_note: m.check_note || null, released_on: m.released_on || null, paid_on: m.paid_on || null }))
+      .sort((x, y) => x.day < y.day ? 1 : -1);
+    const open = rows.filter(r => r.mode === "bill" && !r.paid_on), mx = L => L.length ? L.map(r => r.day).sort().pop() : null;
+    out = { rows, count: rows.length, last_delivery: mx(rows.filter(r => r.n > 0)), last_bill: mx(rows.filter(r => r.mode === "bill")), open_n: open.length, open_total: open.reduce((a, r) => a + r.total, 0), total: rows.reduce((a, r) => a + r.total, 0) };
+  } else { try { const r = await sb.rpc("os_supplier_ledger", { p_supplier: name, p_days: 365 }); out = r.error ? { err: r.error.message || String(r.error) } : r.data; } catch (x) { out = { err: x.message || String(x) }; } }
+  SL.loading[name] = false; SL.data[name] = Object.assign({ at: Date.now() }, out);
+  if (decodeURIComponent((location.hash || "").replace(/^#\/supplier\//, "")) === name) render();
+}
+function slCard(name) {
+  if (SL.name !== name) { SL.name = name; SL.tab = "all"; SL.store = "all"; SL.show = 30; }
+  slLoad(name); const D = SL.data[name];
+  if (!D) return `<section class="card"><h2>Transactions</h2><div class="mut small">Loading…</div></section>`;
+  if (D.err) return `<section class="card"><h2>Transactions</h2><div class="alert warn">Not loaded: ${esc(D.err)}</div></section>`;
+  const rows = D.rows || [], money = typeof moneyOK === "function" && moneyOK(), sn = k => typeof fdStoreName === "function" ? fdStoreName(k) : k, pn = k => typeof fdPotName === "function" ? fdPotName(k) : (k || "");
+  const stores = [...new Set(rows.map(r => r.store))].sort();
+  const is = { all: () => true, delivery: r => +r.n > 0, bill: r => r.mode === "bill", expense: r => r.mode !== "bill" };
+  const inStore = rows.filter(r => SL.store === "all" || r.store === SL.store), list = inStore.filter(is[SL.tab]);
+  const status = r => r.mode !== "bill" ? `<span class="tiny mut">paid${r.pot ? " · " + esc(pn(r.pot)) : ""}</span>`
+    : r.paid_on ? chip("ok", "paid " + dayName(String(r.paid_on).slice(0, 10))) : r.released_on ? chip("info", "released") : r.checked_on ? chip("info", "checked") : r.check_note ? chip("bad", "does not match") : chip("warn", "to check");
+  const type = r => r.mode === "bill" ? "Bill" : +r.n > 0 ? "Delivery, paid" : "Expense";
+  const tap = r => r.mode === "bill" ? `onclick="BP.sup=${esc(JSON.stringify(name))};BP.store='${esc(r.store)}';go('#/bills')" title="Open in Bills"` : money && r.ref && typeof exOpen === "function" ? `onclick="exOpen('${esc(r.ref)}')" title="Edit this expense"` : "";
+  const d = x => x ? esc(dayName(String(x).slice(0, 10))) : "—";
+  return `<section class="card"><h2>Transactions <span class="tiny mut">${D.count} · last 12 months · every store</span></h2>
+    <div class="grid2">${tile("Last delivery", d(D.last_delivery), "", "")}${tile("Last bill", d(D.last_bill), "", "")}${tile("Open bills", +D.open_n ? peso(+D.open_total) : "none", +D.open_n ? D.open_n + " not paid yet" : "", "")}${tile("Bought, 12 months", peso(+D.total), "", "")}</div>
+    <div class="fbar" style="margin-top:10px"><div class="ftabs">${[["all", "All"], ["delivery", "Deliveries"], ["bill", "Bills"], ["expense", "Expenses"]].map(([k, l]) => `<button class="${SL.tab === k ? "on" : ""}" onclick="SL.tab='${k}';SL.show=30;render()">${l} <span class="tiny mut">${inStore.filter(is[k]).length}</span></button>`).join("")}</div>
+      ${stores.length > 1 ? `<select class="in" aria-label="Store" style="width:auto;min-height:36px" onchange="SL.store=this.value;SL.show=30;render()"><option value="all">All stores</option>${stores.map(k => `<option value="${esc(k)}" ${SL.store === k ? "selected" : ""}>${esc(sn(k))}</option>`).join("")}</select>` : ""}</div>
+    ${list.length ? `<div class="fd-scroll"><table class="fd-tbl sltbl"><thead><tr><th>Day</th><th>What</th><th class="n">Amount</th></tr></thead><tbody>${list.slice(0, SL.show).map(r => `<tr ${tap(r) ? 'class="extap" ' + tap(r) : ""}><td class="mut">${d(r.day)}</td>
+      <td><b>${type(r)}</b>${r.invoice ? ` <span class="mut">no. ${esc(r.invoice)}</span>` : ""} <span class="tiny mut">· ${esc(sn(r.store))}</span><div class="tiny mut slwhat">${esc(r.what || "")}</div></td>
+      <td class="n"><b>${peso(+r.total || 0)}</b><div>${status(r)}</div></td></tr>`).join("")}</tbody></table></div>
+      ${list.length > SL.show ? `<button class="btn full" style="margin-top:8px" onclick="SL.show+=50;render()">Show more (${list.length - SL.show} left)</button>` : ""}
+      <div class="tiny mut" style="margin-top:6px">Total shown: ${peso(list.reduce((a, r) => a + (+r.total || 0), 0))}. Tap a bill to open it in Bills${money ? "; tap a paid line to correct it" : ""}.</div>`
+      : `<div class="mut small">Nothing here${rows.length ? " for this choice" : " in the last 12 months"}.</div>`}</section>`;
 }

@@ -417,6 +417,7 @@ async function exOpen(ref) {
   render();
 }
 function exClose() { EX.form = null; render(); }
+function exStore(k) { const v = EX.form.v; v.store = k; v.account = acMove(k, v.account); render(); }   /* another store, another chart: the category follows when it has a match there */
 function exSheet() {
   const f = EX.form; if (!f) return "";
   const wrap = body => `<div class="sheet-bg exbg" onclick="if(event.target===this)exClose()"><div class="sheet exsheet" role="dialog" aria-label="Edit the expense">${body}</div></div>`;
@@ -425,8 +426,7 @@ function exSheet() {
   const c = f.cur, v = f.v, m = role() === "master", o = c.open, hasLines = +c.lines > 0;
   const inp = (k, label, attrs = "") => `<div class="field"><label>${label}</label><input class="in" ${attrs} value="${esc(v[k])}" oninput="EX.form.v.${k}=this.value"></div>`;
   const sel = (k, label, opts, dis) => `<div class="field"><label>${label}</label><select class="in" ${dis ? "disabled" : ""} onchange="EX.form.v.${k}=this.value">${opts.map(([val, l]) => `<option value="${esc(val)}" ${v[k] === val ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>`;
-  const accts = (typeof ACCOUNTS !== "undefined" ? ACCOUNTS : []).filter(a => a.active !== false || a.code === v.account).map(a => [a.code, a.name]);
-  if (v.account && !accts.some(a => a[0] === v.account)) accts.push([v.account, v.account]);
+  const acctSel = `<div class="field"><label>Category${acHasChart(v.store) ? ` <span class="tiny mut">· ${esc(fdStoreName(v.store))}</span>` : ""}</label><select class="in" onchange="EX.form.v.account=this.value">${acOptions(v.store, v.account).replace("— choose —", "— none —")}</select></div>`;   /* v0.61.0: the store's own accounts */
   const stores = FD_STORES.some(s => s[0] === v.store) ? FD_STORES : FD_STORES.concat([[v.store, v.store]]);
   const pots = FD_POTS.some(p => p[0] === v.pot) ? FD_POTS.map(p => [p[0], p[1]]) : FD_POTS.map(p => [p[0], p[1]]).concat([[v.pot, fdPotName(v.pot)]]);
   const openBox = o ? `<div class="alert warn exwait"><div><b>Waiting for Stefan</b> · ${esc(exDesc({ action: o.action, patch: o.patch, was: Object.assign({ total: c.total }, c) }))}<div class="tiny">${esc(exWho(o.by))}: ${esc(o.why || "")}</div></div>
@@ -440,7 +440,7 @@ function exSheet() {
   return wrap(head(`${esc(fdStoreName(c.store))} · ${esc(dayName(String(c.day).slice(0, 10)))} · ${fdP(+c.total)}`) + openBox + (f.del ? `<div class="small" style="margin:8px 0"><b>${esc(c.supplier || "—")}</b> · ${esc(c.note || c.items || "")}</div>` + del : `
     <div class="exlab">Saved at once</div>
     <div class="exgrid">${`<div class="field"><label>Supplier</label><input class="in" list="exSups" value="${esc(v.supplier)}" oninput="EX.form.v.supplier=this.value"><datalist id="exSups">${(typeof SUPPLIERS !== "undefined" ? SUPPLIERS : []).map(n => `<option value="${esc(n)}">`).join("")}</datalist></div>`}
-      ${sel("store", "Store", stores, hasLines)}${sel("account", "Category", [["", "— none —"]].concat(accts))}${inp("invoice", "Invoice no.")}</div>
+      <div class="field"><label>Store</label><select class="in" ${hasLines ? "disabled" : ""} onchange="exStore(this.value)">${stores.map(([val, l]) => `<option value="${esc(val)}" ${v.store === val ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>${acctSel}${inp("invoice", "Invoice no.")}</div>
     ${hasLines ? `<div class="tiny mut" style="margin:-2px 0 8px">Items: ${esc(c.items || "")}. The store and the amount follow the item lines; Hannah corrects those under Stock → Records.</div>` : inp("note", "What")}
     <div class="exlab">${m ? "Amount, day and box" : "Needs Stefan's OK"}</div>
     <div class="exgrid"><div class="field"><label>Amount ₱</label><input class="in num" inputmode="decimal" ${hasLines ? "disabled" : ""} value="${esc(v.total)}" oninput="EX.form.v.total=this.value"></div>
@@ -466,6 +466,7 @@ async function exSave(del) {
   const d = r.data || {}, asked = d.asked || [], saved = d.saved || [];
   EX.form = null;
   toast(d.deleted ? "Deleted." : d.nothing ? "Nothing changed." : asked.includes("delete") ? "Stefan was asked to delete it." : asked.length ? `${saved.length ? "Saved. " : ""}${asked.map(k => EX_KEYS[k] || k).join(", ")}: waiting for Stefan's OK.` : "Saved.");
+  if (typeof SL !== "undefined") SL.data = {};   /* the supplier page reads it again */
   await Promise.all([fdLoad(true), exLoad(true)]); render();
 }
 async function exDecide(id, ok) {
@@ -474,6 +475,7 @@ async function exDecide(id, ok) {
   if (r.error) { toast("Not done: " + r.error); return; }
   const s = (r.data || {}).status; EX.form = null;
   toast(s === "approved" ? "Approved and applied." : s === "withdrawn" ? "Taken back." : (r.data || {}).gone ? "The expense is no longer there." : "Refused.");
+  if (typeof SL !== "undefined") SL.data = {};   /* the supplier page reads it again */
   await Promise.all([fdLoad(true), exLoad(true)]); render();
 }
 /* the open requests: an owner approves here; the office sees what waits */

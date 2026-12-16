@@ -48,7 +48,11 @@ const ofItem = code => ofList().find(i => i.code === code) || { code, name: code
 function ofStore(k) {
   const o = FD.one; if (o.store === k) return;
   if (o.lines.some(l => l.type === "item") && !confirm("The item lines belong to " + ofStoreName(o.store) + ". Change the store and remove them?")) return;
-  o.lines = o.lines.filter(l => l.type !== "item"); o.store = k; o.add = null; ofLoadItems(k); render();
+  o.lines = o.lines.filter(l => l.type !== "item");
+  const lost = o.lines.filter(l => l.type === "cost" && !acMove(k, l.account)).length;   /* v0.61.0: a cost line follows to the new store's accounts, or is dropped when it has no match there */
+  o.lines = o.lines.filter(l => l.type !== "cost" || acMove(k, l.account)); o.lines.forEach(l => { if (l.type === "cost") l.account = acMove(k, l.account); });
+  if (lost) toast(lost + " cost line" + (lost === 1 ? "" : "s") + " removed: pick the kind of cost again for this store.");
+  o.store = k; o.add = null; ofLoadItems(k); render();
 }
 const ofTotal = () => fdR(FD.one.lines.reduce((a, l) => a + (+l.amt || 0), 0));
 const ofCostText = l => `${l.label}${l.what ? " - " + l.what : ""}`;
@@ -103,9 +107,9 @@ function ofLinesStep() {
         <div class="field"><label>Unit</label>${us.length > 1 ? `<select class="in" onchange="FD.one.add.unit=this.value">${us.map(([u, f]) => `<option value="${esc(u)}" ${a.unit === u ? "selected" : ""}>${esc(u)}${f > 1 ? ` (${fmt(f)} ${esc(it.unit)})` : ""}</option>`).join("")}</select>` : `<input class="in" value="${esc(it.unit)}" disabled>`}</div>
         <div class="field"><label>Amount ₱</label><input class="in num" inputmode="decimal" placeholder="0.00" value="${esc(String(a.amt))}" oninput="FD.one.add.amt=this.value" onkeydown="if(event.key==='Enter')ofAddLine()"></div></div>
       <div class="of-nav"><button class="btn primary" onclick="ofAddLine()">Add line</button><button class="btn ghost" onclick="FD.one.add=null;render()">Cancel</button></div>`; }
-  else if (a && a.type === "cost") { const groups = [...new Set(ACCOUNTS.filter(x => x.active !== false).map(x => x.grp))];
-    form = `<div class="field" style="margin-top:12px"><label>What kind of cost</label><div class="chips">${SP_QUICK.filter(([, c2]) => ACCOUNTS.some(x => x.code === c2)).map(([l, c2]) => `<button class="chip ${a.label === l && !a.other ? "info" : ""}" onclick="Object.assign(FD.one.add,{label:'${l}',account:'${c2}',other:false});render()">${esc(l)}</button>`).join("")}<button class="chip ${a.other ? "info" : ""}" onclick="Object.assign(FD.one.add,{label:'',account:'',other:true});render()">Other</button></div>
-        ${a.other ? `<select class="in" style="margin-top:8px" onchange="FD.one.add.account=this.value;FD.one.add.label=this.value?this.selectedOptions[0].text:''"><option value="">— choose —</option>${groups.map(g => `<optgroup label="${esc(g)}">${ACCOUNTS.filter(x => x.grp === g && x.active !== false).map(x => `<option value="${esc(x.code)}" ${a.account === x.code ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>`).join("")}</select>` : ""}</div>
+  else if (a && a.type === "cost") { const quick = SP_QUICK.map(([l, c2]) => [l, acQuick(o.store, c2)]).filter(q => q[1]);   /* v0.61.0: the chosen store's own accounts */
+    form = `<div class="field" style="margin-top:12px"><label>What kind of cost${acHasChart(o.store) ? ` <span class="tiny mut">· accounts of ${esc(ofStoreName(o.store))}</span>` : ""}</label><div class="chips">${quick.map(([l, q]) => `<button class="chip ${a.label === l && !a.other ? "info" : ""}" onclick="Object.assign(FD.one.add,{label:'${l}',account:'${esc(q.code)}',other:false});render()">${esc(l)}</button>`).join("")}<button class="chip ${a.other ? "info" : ""}" onclick="Object.assign(FD.one.add,{label:'',account:'',other:true});render()">Other</button></div>
+        ${a.other ? `<select class="in" style="margin-top:8px" onchange="FD.one.add.account=this.value;FD.one.add.label=this.value?this.selectedOptions[0].text.replace(/^\\d{4} · /,''):''">${acOptions(o.store, a.account)}</select>` : ""}</div>
       <div class="of-row"><div class="field" style="flex:2"><label>Details</label><input class="in" placeholder="${a.label === "Transport" ? "who and why" : "e.g. 5 kg banana"}" value="${esc(a.what || "")}" oninput="FD.one.add.what=this.value"></div>
         <div class="field"><label>Amount ₱</label><input class="in num" inputmode="decimal" placeholder="0.00" value="${esc(String(a.amt))}" oninput="FD.one.add.amt=this.value" onkeydown="if(event.key==='Enter')ofAddLine()"></div></div>
       <div class="of-nav"><button class="btn primary" onclick="ofAddLine()">Add line</button><button class="btn ghost" onclick="FD.one.add=null;render()">Cancel</button></div>`; }
