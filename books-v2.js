@@ -66,7 +66,7 @@ function acOptions(store, cur) {
 }
 const AC_TYPES = ["Cost of Goods Sold", "Expense", "Other Expense", "Other Current Asset", "Fixed Asset", "Other Current Liability", "Equity", "Income", "Other Income"];
 const AC_STORE_NAMES = { MCC: "My Crepes Cafe", DC: "Dragon Crepe", MCBC: "Beach Club", BK: "Burger Kong", P99: "Pizza 99", STO: "Storage", HO: "Office", DH: "Doner House", OK: "O KOKO", SP: "Steampunk" };
-const AC = { tab: null, month: null, tot: {}, loading: {} };
+const AC = { tab: null, month: null, tot: {}, loading: {}, open: null, ent: {}, entLoading: {}, hadForm: false };   /* v0.64.0: open = the account whose entries are shown */
 let acNew = null;
 const acDev = () => typeof sb === "undefined" || !sb.rpc || (window.OS_LOADED && window.OS_LOADED.dev);
 if (acDev() && !ACCOUNTS.length) fetch("dev-accounts.json").then(r => r.json()).then(j => { ACCOUNTS = j.accounts || []; if (typeof render === "function") render(); }).catch(() => { });
@@ -76,6 +76,36 @@ async function acTotals(store, month) {
   try { const r = await sb.rpc("os_chart_totals", { p_store: store, p_month: month }); AC.tot[k] = r.error ? { _err: r.error.message || String(r.error) } : (r.data || {}); } catch (x) { AC.tot[k] = { _err: x.message || String(x) }; }
   AC.loading[k] = false; if ((location.hash || "").startsWith("#/accounts")) render();
 }
+/* v0.64.0: the entries behind one account's amount (Stefan, 17 Dec: "Nothing happens if I click on 'to sort'"). */
+async function acEntries(store, month, code) {
+  const k = store + "|" + month + "|" + code; if (AC.ent[k] || AC.entLoading[k]) return;
+  AC.entLoading[k] = true; let out;
+  if (acDev()) {   /* the test page: the sample expenses of the fund log (the ones its edit form can open), placed by the same rule */
+    if (typeof fdLoad === "function" && typeof FD !== "undefined" && !FD.data) { try { await fdLoad(); } catch (x) { } }
+    const L = acFor(store), sortA = L.find(a => a.no === "9990"), home = c => ((L.find(a => a.code === c) || L.find(a => (a.was || []).includes(c)) || sortA || {}).code);
+    out = ((typeof FD !== "undefined" && FD.data && FD.data.rows) || []).filter(r => r.kind === "spent" && r.ref && r.store === store && String(r.day).slice(0, 7) === month && home(r.account) === code)
+      .map(r => ({ ref: r.ref, day: r.day, mode: "paid_now", kind: "other", amt: -r.amount, total: -r.amount, n: 0, supplier: r.supplier || null, invoice: r.invoice || null, what: r.item || "", pot: r.party || null, paid_on: null, old: r.account || null })).sort((x, y) => x.day < y.day ? 1 : -1);
+  } else { try { const r = await sb.rpc("os_chart_entries", { p_store: store, p_month: month, p_code: code }); out = r.error ? { _err: r.error.message || String(r.error) } : (r.data || []); } catch (x) { out = { _err: x.message || String(x) }; } }
+  AC.entLoading[k] = false; AC.ent[k] = out; if ((location.hash || "").startsWith("#/accounts")) render();
+}
+function acOpen(code) { AC.open = AC.open === code ? null : code; render(); }
+function acEntryTap(ref, mode, sup) {
+  if (mode === "bill") { if (typeof BP !== "undefined") { BP.sup = sup || BP.sup; BP.store = AC.tab; } return go("#/bills"); }
+  if (typeof exOpen === "function") exOpen(ref);
+}
+function acEntryRows(st, a) {
+  const E = AC.ent[st + "|" + AC.month + "|" + a.code], pn = k => typeof fdPotName === "function" ? fdPotName(k) : (k || "");
+  const box = h => `<tr class="acent"><td colspan="4">${h}</td></tr>`;
+  if (!E) return box(`<div class="mut small">Loading…</div>`);
+  if (E._err) return box(`<div class="alert warn">Not loaded: ${esc(E._err)}</div>`);
+  if (!E.length) return box(`<div class="mut small">No entry in this account in ${esc(typeof monthName === "function" ? monthName(AC.month) : AC.month)}.</div>`);
+  return box(`<div class="aclist">${E.map(r => `<button class="acrow" onclick="acEntryTap('${esc(r.ref)}','${esc(r.mode)}',${esc(JSON.stringify(r.supplier || ""))})">
+      <span class="acday mut">${esc(dayName(String(r.day).slice(0, 10)))}</span>
+      <span class="acwhat"><b>${esc(r.supplier || (+r.n ? "Delivery" : "Expense"))}</b>${r.invoice ? ` <span class="mut">no. ${esc(r.invoice)}</span>` : ""}<span class="tiny mut acw2">${esc(r.what || "")}</span>
+        <span class="tiny mut">${r.mode === "bill" ? (r.paid_on ? "bill, paid" : "bill, open") : "paid" + (r.pot ? " · " + esc(pn(r.pot)) : "")}${+r.n && +r.amt !== +r.total ? " · " + peso(+r.amt) + " of " + peso(+r.total) : ""}</span></span>
+      <span class="acamt"><b>${peso(+r.amt || 0)}</b></span></button>`).join("")}</div>
+    <div class="tiny mut" style="margin-top:6px">${a.no === "9990" ? "Tap an entry and pick its account. " : "Tap an entry to correct it. "}A bill opens under Bills.${E.some(r => +r.n) ? " A delivery lands here by the category of its stock items." : ""}</div>`);
+}
 function viewAccounts() {
   const charts = [...new Set(ACCOUNTS.filter(a => a.store).map(a => a.store))];
   if (AC.tab === null && charts.length) AC.tab = charts.includes(curStore()) ? curStore() : charts[0];
@@ -84,17 +114,20 @@ function viewAccounts() {
   const tabs = charts.length ? `<div class="fbar"><div class="ftabs">${charts.map(c => `<button class="${st === c ? "on" : ""}" onclick="AC.tab='${esc(c)}';acNew=null;render()">${esc(AC_STORE_NAMES[c] || c)}</button>`).join("")}<button class="${st === "" ? "on" : ""}" onclick="AC.tab='';acNew=null;render()">Other stores</button></div>
       ${st ? `<span class="grow"></span><input class="in" type="month" aria-label="Month" style="width:auto;min-height:36px" max="${today().slice(0, 7)}" value="${esc(AC.month)}" onchange="if(this.value){AC.month=this.value;render()}">` : ""}</div>` : "";
   let body;
+  if (typeof EX !== "undefined" && EX.form) AC.hadForm = true; else if (AC.hadForm) { AC.hadForm = false; AC.tot = {}; AC.ent = {}; }   /* an expense was edited from here: read the amounts again */
   if (st) {
     acTotals(st, AC.month);
+    if (AC.open && L.some(a => a.code === AC.open)) acEntries(st, AC.month, AC.open);
     const T = AC.tot[st + "|" + AC.month], money = a => !T || T._err ? "" : T[a.code] ? peso(+T[a.code].total) : "";
+    const can = a => acDev() || !!(T && !T._err && T[a.code]);   /* an account with an amount opens its entries */
     const sum = T && !T._err ? Object.values(T).reduce((x, v) => x + +v.total, 0) : 0, sortA = L.find(a => a.no === "9990"), ts = T && !T._err && sortA && T[sortA.code];
     const mName = typeof monthName === "function" ? monthName(AC.month) : AC.month;
     body = `<div class="alert info">The accounts of ${esc(AC_STORE_NAMES[st] || st)}. An expense for this store offers only these. A delivery needs no choice: each stock item lands in its account by its category.</div>
       ${acDev() ? `<div class="tiny mut" style="margin:0 0 10px">The test page has no database, so it shows no booked amounts.</div>` : T && T._err ? `<div class="alert warn">Amounts not loaded: ${esc(T._err)}</div>` : !T ? `<div class="tiny mut" style="margin:0 0 10px">Loading ${esc(mName)}…</div>`
-        : `<div class="tiny mut" style="margin:0 0 10px">Booked in ${esc(mName)}: <b>${peso(sum)}</b>${ts ? ` · <b>${peso(+ts.total)}</b> in ${ts.n} entr${ts.n === 1 ? "y" : "ies"} still to sort` : ""}. Bills and paid expenses, by the day on the receipt.</div>`}
-      ${groups.map(g => `<section class="card"><h2>${esc(g)}</h2><div class="itwrap flat"><table class="itbl actbl"><tbody>${L.filter(a => a.grp === g).map(a => `<tr style="cursor:default"><td class="num mut acno">${esc(a.no || "")}</td>
+        : `<div class="tiny mut" style="margin:0 0 10px">Booked in ${esc(mName)}: <b>${peso(sum)}</b>${ts ? ` · <b>${peso(+ts.total)}</b> in ${ts.n} entr${ts.n === 1 ? "y" : "ies"} still to sort` : ""}. Bills and paid expenses, by the day on the receipt. Tap an amount to see its entries.</div>`}
+      ${groups.map(g => `<section class="card"><h2>${esc(g)}</h2><div class="itwrap flat"><table class="itbl actbl"><tbody>${L.filter(a => a.grp === g).map(a => `<tr class="${can(a) ? "actap" : ""} ${AC.open === a.code ? "on" : ""}" ${can(a) ? `onclick="acOpen('${esc(a.code)}')" title="Show the entries"` : 'style="cursor:default"'}><td class="num mut acno">${esc(a.no || "")}</td>
         <td class="nm wrapc">${esc(a.name)}<div class="sub2 wrap">${esc(a.type || "")}${(a.cats || []).length ? " · stock items: " + esc(a.cats.join(", ")) : ""}${(a.was || []).length ? " · was: " + esc(a.was.map(acName).join(", ")) : ""}${a.pick === false ? " · not in the expense form" : ""}</div></td>
-        <td class="n num">${money(a)}</td><td class="n"><button class="chip ${a.active !== false ? "ok" : ""}" onclick="acToggle('${esc(a.code)}')">${a.active !== false ? "in use" : "off"}</button></td></tr>`).join("")}</tbody></table></div></section>`).join("")}`;
+        <td class="n num">${money(a)}</td><td class="n"><button class="chip ${a.active !== false ? "ok" : ""}" onclick="event.stopPropagation();acToggle('${esc(a.code)}')">${a.active !== false ? "in use" : "off"}</button></td></tr>${AC.open === a.code ? acEntryRows(st, a) : ""}`).join("")}</tbody></table></div></section>`).join("")}`;
   } else body = `<div class="alert info">${charts.length ? "The shared list for every store that has no own accounts yet." : "The categories of Mike's accounting book. Every purchase and expense gets one."} Switch off what you don't use; add what is missing.</div>
     ${groups.map(g => `<section class="card"><h2>${esc(g)}</h2><div class="list">${L.filter(a => a.grp === g).map(a => `<div class="row"><div class="main"><div class="name">${esc(a.name)}${a.sheet === false ? " " + chip("info", "added here") : ""}</div></div><button class="chip ${a.active !== false ? "ok" : ""}" onclick="acToggle('${esc(a.code)}')">${a.active !== false ? "in use" : "off"}</button></div>`).join("")}</div></section>`).join("")}`;
   const grpList = st ? groups : ["Cost of goods", "Supplies", "Operating", "Staff", "Tax", "Other"];
@@ -105,7 +138,7 @@ function viewAccounts() {
       <div class="field"><label>Group</label><div class="chips">${grpList.map(g => `<button class="chip ${acNew.grp === g ? "info" : ""}" onclick="acNew.grp='${esc(g)}';render()">${esc(g)}</button>`).join("")}</div></div>
       ${st ? `<div class="field"><label>Type (as in Zoho Books)</label><select class="in" onchange="acNew.type=this.value">${AC_TYPES.map(t => `<option ${acNew.type === t ? "selected" : ""}>${t}</option>`).join("")}</select></div>` : ""}
       <div style="display:flex;gap:8px"><button class="btn primary" style="flex:1" onclick="acSave()">Add ${st ? "account" : "category"}</button><button class="btn ghost" onclick="acNew=null;render()">Cancel</button></div>`
-      : `<button class="btn full" onclick="acNew={name:'',no:'',grp:'Operating',type:'Expense'};render()">+ New ${st ? "account" : "category"}</button>`}</section>`, { back: "#/money" });
+      : `<button class="btn full" onclick="acNew={name:'',no:'',grp:'Operating',type:'Expense'};render()">+ New ${st ? "account" : "category"}</button>`}</section>${typeof exSheet === "function" ? exSheet() : ""}`, { back: "#/money" });
 }
 function acToggle(code) { const a = ACCOUNTS.find(x => x.code === code); if (!a) return; a.active = a.active === false; supQueue("account", { code: a.code, name: a.name, grp: a.grp, active: a.active }); render(); }
 function acSave() {
