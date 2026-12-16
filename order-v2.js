@@ -122,7 +122,7 @@ function apDecide(id, decision) {
    with the invoice photo the store took, a "To check" list and check mode (one bill at a time: photo left, lines and total right,
    Checked / Amount differs / Skip, then the next). os_load carries one store's money only, so the list comes from os_bills_office.
    Dev page and offline: falls back to the selected store's bills from os_load (MONEY). */
-const BP = { all: null, at: 0, loading: false, err: null, store: "all", photos: {}, queue: null, pos: 0, differ: false,
+const BP = { all: null, at: 0, loading: false, err: null, store: "all", sup: "all", photos: {}, queue: null, pos: 0, differ: false,
   open: {}, allOpen: false, done: {}, differId: null };   /* v0.39: bills open in place in the list (open), "Show every bill open" (allOpen), checked this visit stay in To check (done) */
 const BP_STORE = { P99: "Pizza 99", BK: "Burger Kong", DC: "Dragon Crepe", MCC: "My Crepes Cafe", MCBC: "Beach Club", STO: "Storage", HO: "Office" };   /* v0.50.1: office expenses and bills (Stefan, 13 Dec) */
 const bpLive = () => typeof sb !== "undefined" && sb.rpc && !(window.OS_LOADED && window.OS_LOADED.dev);
@@ -153,7 +153,7 @@ const bpSum = l => l.reduce((a, b) => a + (+b.total || 0), 0);
 function bpList() {
   const since = ["30", "90"].includes(bpRange) ? addDays(today(), -parseInt(bpRange, 10)) : null;
   const gk = b => bpRange === "check" ? b.store || "" : (b.supplier || "") + "|" + (b.run || "");   /* the order the table shows */
-  return bpRows().filter(b => (BP.store === "all" || b.store === BP.store) &&
+  return bpRows().filter(b => (BP.store === "all" || b.store === BP.store) && (BP.sup === "all" || (b.supplier || "") === BP.sup) &&
     (bpRange === "check" ? !b.paid_on && (!b.checked_on || BP.done[b.id]) : bpRange === "release" ? !b.paid_on && b.checked_on && !b.released_on : bpRange === "pay" ? !b.paid_on && b.released_on : bpRange === "open" ? !b.paid_on : b.day >= since))
     .map((b, i) => [b, i]).sort((x, y) => gk(x[0]) < gk(y[0]) ? -1 : gk(x[0]) > gk(y[0]) ? 1 : x[1] - y[1]).map(x => x[0]);
 }
@@ -168,7 +168,8 @@ function bpStatus(b) {
 }
 
 function viewBills() {
-  if (!moneyOK()) return shell("Bills", "", `<div class="alert info">For the office only.</div>`, { back: "#/today" });
+  if (!billsOK()) return shell("Bills", "", `<div class="alert info">For the office only.</div>`, { back: "#/today" });
+  const off = !moneyOK();   /* v0.59.0 (migration 084): the Admin officer checks bills with Cherry. She sees the list and checks; paying, releasing, expenses and the downloads stay with the office */
   if (bpLive() && !BP.loading && (!BP.all || Date.now() - BP.at > 120e3)) setTimeout(() => bpLoad(), 0);
   const rows = bpRows(), list = bpList(), toCheck = bpToCheck();
   const shownCheck = list.filter(b => !b.paid_on && !b.checked_on);
@@ -185,7 +186,7 @@ function viewBills() {
     const [sup, run] = k.split("|"); return `${sl(sup)} <span>· run ${esc(run || "—")} · paid around ${esc(bs[0].due ? dayName(bs[0].due) : "—")} · ${bs.length} bill${bs.length === 1 ? "" : "s"} · <b>${peso(tot)}</b></span>`; };
   const isOpen = b => BP.allOpen || BP.open[b.id];
   const row = b => `<tr class="${isOpen(b) ? "bpon" : ""}" onclick="bpToggle('${b.id}')" title="${isOpen(b) ? "Close the lines" : "Show the lines and the photo"}">
-      <td onclick="event.stopPropagation()">${b.paid_on || !b.checked_on || (!b.released_on && role() !== "master") ? "" : `<input type="checkbox" aria-label="${b.released_on ? "Tick to mark paid" : "Tick to release"}" ${bpSel[b.id] ? "checked" : ""} onchange="bpSel['${b.id}']=this.checked;render()" style="width:18px;height:18px">`}</td>
+      <td onclick="event.stopPropagation()">${off || b.paid_on || !b.checked_on || (!b.released_on && role() !== "master") ? "" : `<input type="checkbox" aria-label="${b.released_on ? "Tick to mark paid" : "Tick to release"}" ${bpSel[b.id] ? "checked" : ""} onchange="bpSel['${b.id}']=this.checked;render()" style="width:18px;height:18px">`}</td>
       <td>${bpStoreChip(b.store)}</td>
       <td class="mut">${esc(dayName(b.day))}</td>
       <td class="nm" style="font-weight:400"><span class="bpcar">›</span><b>${esc(b.supplier || "—")}</b>${b.invoice ? ` <span class="mut">· ${esc(b.invoice)}</span>` : ""}${isOpen(b) ? "" : `<div class="sub2 wrap mut">${esc(b.lines || "")}</div>`}</td>
@@ -198,9 +199,14 @@ function viewBills() {
   /* v0.57.0: the top of Bills is one bar — status tabs with their counts, the store as a select, Open all, Start checking. Before: two big cards, two chip rows and a hint line stood above the table. */
   const storeSel = BP.all && stores.length > 1 ? `<select class="in" aria-label="Store" onchange="BP.store=this.value;bpSel={};render()">${[["all", "All stores"]].concat(stores.map(s => [s, BP_STORE[s] || s])).map(([k, l]) => { const n = (k === "all" ? toCheck : toCheck.filter(b => b.store === k)).length;
       return `<option value="${k}" ${BP.store === k ? "selected" : ""}>${esc(l)}${n ? ` · ${n}` : ""}</option>`; }).join("")}</select>` : "";
+  /* v0.59.0 (Stefan, 16 Dec: "can I do it by supplier?"): one supplier at a time. The select lists every supplier with its bills still to check, those first; Start checking then walks only that supplier's bills */
+  const inStore = b => BP.store === "all" || b.store === BP.store;
+  const supN = {}; toCheck.filter(inStore).forEach(b => { const k = b.supplier || ""; supN[k] = (supN[k] || 0) + 1; });
+  const sups = [...new Set(rows.filter(inStore).map(b => b.supplier || "").concat(BP.sup === "all" ? [] : [BP.sup]))].sort((a, b) => (supN[b] ? 1 : 0) - (supN[a] ? 1 : 0) || a.localeCompare(b));
+  const supSel = sups.length > 1 || BP.sup !== "all" ? `<select class="in" aria-label="Supplier" onchange="BP.sup=this.value;bpSel={};render()"><option value="all">All suppliers</option>${sups.map(n => `<option value="${esc(n)}" ${BP.sup === n ? "selected" : ""}>${esc(n || "—")}${supN[n] ? ` · ${supN[n]}` : ""}</option>`).join("")}</select>` : "";
   const hot = { release: role() === "master", pay: financeLogin() };   /* orange count = this pile waits for this login */
-  const bar = `<div class="fbar"><div class="ftabs">${[["check", "To check", toCheck.length], ["release", "To release", bpToRelease().length], ["pay", "To pay", bpToPay().length], ["open", "Open"], ["30", "30 days"], ["90", "90 days"]].map(([k, l, n]) => `<button class="${bpRange === k ? "on" : ""}" onclick="bpRange='${k}';render()">${l}${n ? `<span class="n ${hot[k] ? "hot" : ""}">${n}</span>` : ""}</button>`).join("")}</div>${storeSel}<span class="grow ${storeSel ? "hidesm" : ""}"></span>
-    ${list.length ? `<button class="btn" title="Show the lines and the photo of every bill in the list" onclick="BP.allOpen=!BP.allOpen;BP.open={};render()">${BP.allOpen ? "Close all" : "Open all"}</button>` : ""}
+  const bar = `<div class="fbar"><div class="ftabs">${[["check", "To check", toCheck.length], ["release", "To release", bpToRelease().length], ["pay", "To pay", bpToPay().length], ["open", "Open"], ["30", "30 days"], ["90", "90 days"]].map(([k, l, n]) => `<button class="${bpRange === k ? "on" : ""}" onclick="bpRange='${k}';render()">${l}${n ? `<span class="n ${hot[k] ? "hot" : ""}">${n}</span>` : ""}</button>`).join("")}</div>${storeSel}${supSel}<span class="grow ${storeSel || supSel ? "hidesm" : ""}"></span>
+    ${list.length ? `<button class="btn ${storeSel && supSel ? "hidesm" : ""}" title="Show the lines and the photo of every bill in the list" onclick="BP.allOpen=!BP.allOpen;BP.open={};render()">${BP.allOpen ? "Close all" : "Open all"}</button>` : ""}
     ${shownCheck.length ? `<button class="btn primary" onclick="bpStart()">Start checking</button>` : ""}</div>`;
   const listSum = `${list.length} bill${list.length === 1 ? "" : "s"} · ${peso(list.reduce((x, b) => x + (+b.total || 0), 0))}`;
   const src = Object.fromEntries(PAY_SOURCES); const expTot = exps.reduce((a, b) => a + (+b.total || 0), 0);
@@ -211,10 +217,10 @@ function viewBills() {
     ${table}
     ${bpActBar(ticked)}
     <div class="tiny mut" style="margin:8px 2px">Tap a bill to open it in the list; "Full view" or Start checking shows one bill at a time with the big photo. ✓ Check checks a bill without opening it. <b>Checked</b>: the office holds the original invoice and it matches the order and the delivery. <b>Released</b>: Stefan lets it be paid. Only released bills can be ticked and marked paid, on the 15th and at month end.</div>
-    <section class="card"><h2>Paid now <span class="tiny mut">${esc(curStore())} · ${since ? "since " + esc(dayName(since)) : "last 7 days"} · ${peso(expTot)}</span></h2>${exps.length ? `<div class="itwrap flat"><table class="itbl"><thead><tr><th>Day</th><th>Supplier</th><th class="h1">What</th><th class="h1">Paid from</th><th class="n">Total</th></tr></thead><tbody>${exps.map(e => `<tr style="cursor:default"><td class="mut">${esc(dayName(e.day))}</td><td class="nm">${sl(e.supplier)}<div class="sub2 wrap">${esc(e.lines || "")} · ${esc(src[e.source] || e.source || "")}</div></td><td class="h1 wrapc mut">${esc(e.lines || "")}</td><td class="h1 mut">${esc(src[e.source] || e.source || "")}</td><td class="n num">${peso(+e.total)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="mut">Nothing paid now in this period.</div>`}</section>
+    ${off ? "" : `<section class="card"><h2>Paid now <span class="tiny mut">${esc(curStore())} · ${since ? "since " + esc(dayName(since)) : "last 7 days"} · ${peso(expTot)}</span></h2>${exps.length ? `<div class="itwrap flat"><table class="itbl"><thead><tr><th>Day</th><th>Supplier</th><th class="h1">What</th><th class="h1">Paid from</th><th class="n">Total</th></tr></thead><tbody>${exps.map(e => `<tr style="cursor:default"><td class="mut">${esc(dayName(e.day))}</td><td class="nm">${sl(e.supplier)}<div class="sub2 wrap">${esc(e.lines || "")} · ${esc(src[e.source] || e.source || "")}</div></td><td class="h1 wrapc mut">${esc(e.lines || "")}</td><td class="h1 mut">${esc(src[e.source] || e.source || "")}</td><td class="n num">${peso(+e.total)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="mut">Nothing paid now in this period.</div>`}</section>
     <section class="card"><h2>Download for the sheets</h2><div class="tiny mut" style="margin-bottom:8px">One line per item, the columns of the expense ledger: date, store, item, qty, unit, unit price, amount, supplier, SI, paid now or bill, who paid, run.</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="bpExport('paid_now')">Expenses CSV</button><button class="btn" onclick="bpExport('bill')">Bills CSV</button><button class="btn" onclick="go('#/payables')">Payables report</button><button class="btn" onclick="go('#/fund')">Office cash</button><button class="btn" onclick="go('#/purchases')">Other purchases</button></div></section>
-    ${bpSheet()}`, { back: "#/finance" });
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="bpExport('paid_now')">Expenses CSV</button><button class="btn" onclick="bpExport('bill')">Bills CSV</button><button class="btn" onclick="go('#/payables')">Payables report</button><button class="btn" onclick="go('#/fund')">Office cash</button><button class="btn" onclick="go('#/purchases')">Other purchases</button></div></section>`}
+    ${bpSheet()}`, { back: off ? "#/today" : "#/finance" });
 }
 
 /* ---- v0.39 (Stefan, 28 Nov: "save clicks ... a quick view where it doesn't load"): a bill opens in place under its row,
@@ -222,7 +228,7 @@ function viewBills() {
 function bpToggle(id) { if (BP.allOpen) { BP.allOpen = false; BP.open = {}; bpList().forEach(b => { if (b.id !== id) BP.open[b.id] = true; }); } else BP.open[id] = !BP.open[id]; if (BP.differId === id) BP.differId = null; render(); }
 const bpSumOk = b => { const it = b.items || []; if (!it.length || it.some(i => i.total == null)) return null; return Math.abs(it.reduce((a, i) => a + (+i.total || 0), 0) - b.total) <= 1; };
 function bpQuick(b) {   /* one tap on the row: check, or undo a check made this visit */
-  if (b.paid_on || !moneyOK()) return "";
+  if (b.paid_on || !billsOK()) return "";
   if (!b.checked_on) return `<button class="bpq" onclick="event.stopPropagation();bpCheck('${b.id}',true)" title="Checked: the paper invoice matches">✓ Check</button>`;
   return BP.done[b.id] && !b.released_on ? `<button class="bpq ghost" onclick="event.stopPropagation();bpCheck('${b.id}',null)">Undo</button>` : "";
 }

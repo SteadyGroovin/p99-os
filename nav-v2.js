@@ -10,6 +10,7 @@ const storesOn = () => storeCfg().on;
 const officeLogin = () => ["admin", "finance"].includes(window.DB_ROLE);   /* role() maps admin and finance to walk (the morning-run screens); money screens need the raw role */
 const financeLogin = () => window.DB_ROLE === "finance";   /* v0.18 (migration 025): Cherry. The office screens plus ordering, receiving at any place and the cash count; no recipes, no month close */
 const moneyOK = () => role() === "master" || officeLogin();
+const billsOK = () => moneyOK() || window.DB_ROLE === "officer";   /* v0.59.0 (migration 084): Hannah checks bills with Cherry */
 const officerLogin = () => window.DB_ROLE === "officer";   /* v0.23 (migration 036): Hannah, Admin Officer. Inventory, buying and the team for every store and D'Mall Storage; Papers; no money, no sales */
 
 /* v0.17 (Stefan: "the way Zoho Inventory has its menu navigation is probably better"): Home + three pinned modules + More.
@@ -57,7 +58,7 @@ function canOpen(s0) {
   if (s0 === "buy") return m || r === "officer";   /* v0.49: the order list across every store; it is the officer's home, the owners open it from the menu */
   if (s0 === "daily") return m || r === "officer" || r === "lead";   /* v0.51 (migration 078): daily deliveries; the officer and the owners change them, a lead reads the own store */
   if (s0 === "logins") return m || r === "officer";   /* v0.30: Hannah creates and resets the store logins (edge function store-login) */
-  if (r === "officer") return ["", "today", "walk", "cash", "stock", "stock-all", "count", "receive", "receipts", "transfers", "transfer", "records", "variance", "minimums", "items", "item", "sizes", "yield", "order", "suppliers", "supplier", "recipes", "recipe", "tasks", "task", "report", "clean", "papers", "companies", "questions", "more", "settings", "who", "password", "modules"].includes(s0);
+  if (r === "officer") return ["", "today", "walk", "cash", "stock", "stock-all", "count", "receive", "receipts", "transfers", "transfer", "records", "variance", "minimums", "items", "item", "sizes", "yield", "order", "suppliers", "supplier", "recipes", "recipe", "tasks", "task", "report", "clean", "papers", "companies", "questions", "more", "settings", "who", "password", "modules", "bills"].includes(s0);   /* v0.59.0: bills = the check only */
   if (s0 === "records") return m;   /* v0.48 (migration 073): plus the Admin officer, above */
   if (s0 === "questions") return m || adm;   /* v0.28 (migration 052): open questions for the officer, the office and the owners */
   if (s0 === "papers" || s0 === "companies") return m || adm;   /* v0.43 (migration 068): Companies as Papers; who owns how much stays with master and admin (company_owner) */

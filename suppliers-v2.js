@@ -110,7 +110,11 @@ function viewSupplier(enc) {
   const deliveries = `<section class="card"><h2>Deliveries <span class="tiny mut">${st.recs.length} in the app</span></h2>
     <div class="small">${st.received.length} order${st.received.length === 1 ? "" : "s"} received${st.received.length ? `, ${st.short.length} came short` : ""}.</div>
     ${st.recs.length ? `<div class="list" style="margin-top:8px">${st.recs.slice(0, 8).map(r => `<div class="row"><div class="main"><div class="name">${esc(dayName(r.day))}${r.invoice ? ` · ${esc(r.invoice)}` : ""}</div><div class="meta">${r.lines.map(l => `${fmt(l.qty)} ${esc((Store.item(l.item) || {}).unit || "")} ${esc((Store.item(l.item) || { name: l.item }).name)}`).join(" · ")}</div></div></div>`).join("")}</div>` : ""}</section>`;
-  return shell(name, i.offers || "supplier", `${facts}${form}${salCard(name)}${typeof grpDeliversCard === "function" ? grpDeliversCard(name) : ""}${money}<section class="card"><h2>What we buy <span class="tiny mut">${Object.keys(st.items).length}</span></h2>${itemRows ? `<div class="list">${itemRows}</div>` : `<div class="mut small">No items linked yet.</div>`}</section>${deliveries}`, { back: "#/suppliers" });
+  /* v0.59.0: from the supplier straight to its bills that still wait for the check */
+  const tc = typeof billsOK === "function" && billsOK() && typeof bpToCheck === "function" ? bpToCheck().filter(b => (b.supplier || "") === name) : [];
+  if (typeof billsOK === "function" && billsOK() && typeof bpLoad === "function" && !BP.all) setTimeout(() => bpLoad(), 0);
+  const toCheckCard = tc.length ? `<div class="alert warn" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>${tc.length} bill${tc.length === 1 ? "" : "s"} to check</b> · ${peso(tc.reduce((a, b) => a + (+b.total || 0), 0))}</span><button class="btn primary sm" onclick="BP.sup=${esc(JSON.stringify(name))};BP.store='all';bpRange='check';go('#/bills')">Check them</button></div>` : "";
+  return shell(name, i.offers || "supplier", `${toCheckCard}${facts}${form}${salCard(name)}${typeof grpDeliversCard === "function" ? grpDeliversCard(name) : ""}${money}<section class="card"><h2>What we buy <span class="tiny mut">${Object.keys(st.items).length}</span></h2>${itemRows ? `<div class="list">${itemRows}</div>` : `<div class="mut small">No items linked yet.</div>`}</section>${deliveries}`, { back: "#/suppliers" });
 }
 function supSaveEdit() {
   const e = supEdit; if (!e || (e.name || "").trim().length < 2) return toast("Name required.");

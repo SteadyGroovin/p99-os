@@ -673,7 +673,7 @@ button.cn-tl:hover{background:var(--surf2)}
 .fbar select.in{padding:0 8px; max-width:200px}
 .fbar .btn{padding:0 12px; gap:6px}
 .fbar .grow{flex:1}
-@media (max-width:520px){ .fbar select.in{flex:1 1 90px; min-width:0; max-width:none} .fbar .grow.hidesm{display:none} }
+@media (max-width:520px){ .fbar select.in{flex:1 1 90px; min-width:0; max-width:none} .fbar .grow.hidesm,.fbar .btn.hidesm{display:none} }
 @media print{ .fbar{display:none} }
 /* v0.57.0 — a long explainer banner at the top of a page shows one line; a tap opens it (slimInfo() in nav-v2.js) */
 .alert.info.slim{cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:6px 30px 6px 12px; position:relative; font-size:13px}
