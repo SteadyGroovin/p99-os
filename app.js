@@ -75,11 +75,11 @@ function shell(title, sub, body, { back } = {}) {   /* v0.17: Home + three pinne
   <div class="page">
     <header class="top"><button class="navbtn" onclick="toggleNav()" aria-label="Menu"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>${back ? `<button class="back${menuPage ? " menuback" : ""}" onclick="go('${back}')" aria-label="Back">${ic("chevron-left")}</button>` : ""}
       <div class="ttl"><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div>
-      ${storeChip()}<button class="me" onclick="go('#/settings')" aria-label="Settings"><span class="av">${p ? esc(p.short[0]) : "?"}</span></button>
+      ${typeof ui2 === "function" && ui2() ? newBtnHTML() : ""}${storeChip()}<button class="me" onclick="go('#/settings')" aria-label="Settings"><span class="av">${p ? esc(p.short[0]) : "?"}</span></button>
     </header>
     <main class="wrap${two}">${body}</main>
   </div>
-  <nav class="tabbar">${tabbarHTML(seg)}</nav>${storeSheetHTML()}`;
+  <nav class="tabbar">${tabbarHTML(seg)}</nav>${storeSheetHTML()}${typeof newMenuHTML === "function" ? newMenuHTML() : ""}`;
 }
 const card = (inner, onclick, cls = "") => `<section class="card ${onclick ? "tap" : ""} ${cls}" ${onclick ? `onclick="${onclick}"` : ""}>${inner}</section>`;
 const kpi = (lab, val, trend, cls = "") => `<div class="kpi"><div class="lab">${lab}</div><div class="val num ${cls}">${val}</div>${trend ? `<div class="trend">${trend}</div>` : ""}</div>`;

@@ -86,8 +86,47 @@ function tabbarHTML(seg) {
 }
 function sidebarHTML(seg) {   /* tablet and laptop: the whole menu, like Zoho's left navigation */
   const m = moduleOf(seg), mods = modsFor();
+  if (ui2()) return sidebarHTML2(seg, m, mods);
   return `<button class="${seg === "today" || !seg ? "on" : ""}" onclick="go('${homeHref()}')">${ic(ICON.home, "sm")}<span class="sl">Home</span></button>` +
     MENU_GROUPS.map(g => { const ms = mods.filter(x => x[4] === g); if (!ms.length) return ""; return `<div class="sgroup">${esc(g)}</div>` + ms.map(x => `<button class="${m === x[0] ? "on" : ""}" onclick="go('${x[2]}')">${ic(ICON[x[3]] || ICON.dots, "sm")}<span class="sl">${esc(x[1])}</span></button>`).join(""); }).join("");
+}
+/* ---- UI cleanup, v0.56.0 (2026-12-16; Stefan with a Zoho Books screenshot: "I like how Zoho is solving this with the Create section at the top
+   right ... a designated page where you can then encode ... we have so many buttons on the left ... the menu is also cleaner on the left").
+   Measured before: 38 rows in the left menu for an owner (1,347 px on a 900 px screen); in the expense form the first field to type in sat at 556 of 812 px on a phone.
+   1. "+ New" in the header: one menu of everything that can be recorded, each opens its own page.
+   2. The left menu shows the groups; only the group of the open page is unfolded.
+   3. The expense form: one slim step line, the store as a drop-down (oneform-v2.js).
+   Tested on the dev page first, live since v0.56.0. ---- */
+const ui2 = () => true;   /* v0.56.0: on for everyone (Stefan, 16 Dec: "Yes, publish"); before that the dev page only */
+let newOpen = false; const SB_OPEN = {};
+const NEW_ACTIONS = [
+  ["Money", [["Expense", "spend", "location.hash='#/spend';ofStart('paid_now')"], ["Bill", "spend", "location.hash='#/spend';ofStart('bill')"], ["Money in", "fund", "location.hash='#/fund';setTimeout(()=>fdStart('in'),120)"], ["Cash count", "cash", "go('#/cash')"]]],
+  ["Inventory", [["Delivery", "receive", "newDelivery()"], ["Count", "count", "go('#/count')"], ["Pull-out", "transfers", "newPullout()"]]],
+  ["Buying", [["Order", "order", "go('#/order')"]]],
+  ["Team", [["Task", "tasks", "go('#/task/new')"], ["Ticket", "report", "nt={priority:'',title:'',note:'',photo:null};go('#/report/new')"]]],
+];
+/* each entry lands in its form: Expense, Bill, Money in, Ticket, Task and Pull-out open theirs; Delivery, Count, Cash count and Order are pages that are the form */
+function newDelivery() { if (typeof rc !== "undefined" && rc && !rc.edit && !rc.lines.length && !rc.photo && rc.kind !== "delivery") { rc.kind = "delivery"; rc.supplier = ""; rc.po = null; rc.pay_mode = null; } go("#/receive"); }   /* a delivery already being typed is kept */
+function newPullout() { if (role() === "walk") trStart("release", "STO", "P99"); else trStart("receive", "STO", myLoc() === "STO" ? "" : myLoc()); }   /* the same two starts as the Pull-outs page */
+const newActions = () => NEW_ACTIONS.map(([g, as]) => [g, as.filter(a => canOpen(a[1]))]).filter(x => x[1].length);
+const newBtnHTML = () => newActions().length ? `<button class="newbtn" onclick="newOpen=!newOpen;render()" aria-label="New record" aria-expanded="${newOpen}"><b>+</b><span>New</span></button>` : "";
+const NEW_CSS = `<style>.newbtn{flex:none;height:40px;min-width:40px;padding:0 14px;border-radius:10px;border:0;background:#FF4A1C;color:#121318;font:inherit;font-weight:700;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}.newbtn b{font-size:20px;line-height:1}
+  @media (max-width:520px){.newbtn span{display:none}.newbtn{padding:0}}
+  .newscrim{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.35)}.newmenu{position:fixed;z-index:81;top:66px;right:12px;width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 150px);overflow:auto;background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px 16px;box-sizing:border-box}
+  .newmenu h4{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 4px;padding:0 8px;font-weight:700}.newmenu button{display:flex;gap:8px;align-items:center;width:100%;min-height:40px;padding:8px;border:0;background:transparent;color:var(--ink);font:inherit;font-weight:600;text-align:left;border-radius:8px;cursor:pointer}
+  .newmenu button:hover{background:var(--n100)}:root[data-theme="dark"] .newmenu button:hover{background:var(--n800)}.newmenu button i{color:#FF4A1C;font-style:normal;font-weight:700}
+  .sidebar button.sg2{justify-content:space-between;color:var(--ink)}.sidebar button.sg2 .chev{opacity:.5;font-size:12px}.sidebar button.sub{padding-left:38px;font-weight:500;font-size:15px;padding-top:7px;padding-bottom:7px}</style>`;
+function newMenuHTML() {
+  if (!ui2()) return ""; if (!newOpen) return NEW_CSS;
+  return NEW_CSS + `<div class="newscrim" onclick="newOpen=false;render()"></div><div class="newmenu" role="menu" aria-label="New record">${newActions().map(([g, as]) => `<div><h4>${esc(g)}</h4>${as.map(([l, , js]) => `<button role="menuitem" onclick="newOpen=false;${js}"><i>+</i>${esc(l)}</button>`).join("")}</div>`).join("")}</div>`;
+}
+function sidebarHTML2(seg, m, mods) {   /* the groups, like Zoho's left menu; the group of the open page is unfolded, a tap folds or unfolds */
+  const cur = (MODULES.find(x => x[0] === m) || [])[4];
+  return `<button class="${seg === "today" || !seg ? "on" : ""}" onclick="go('${homeHref()}')">${ic(ICON.home, "sm")}<span class="sl">Home</span></button>` +
+    MENU_GROUPS.map(g => { const ms = mods.filter(x => x[4] === g); if (!ms.length) return "";
+      const open = SB_OPEN[g] == null ? g === cur : SB_OPEN[g];
+      return `<button class="sg2" aria-expanded="${open}" onclick="SB_OPEN['${g}']=${!open};render()"><span style="display:flex;gap:10px;align-items:center">${ic(ICON[ms[0][3]] || ICON.dots, "sm")}<span class="sl">${esc(g)}</span></span><span class="chev">${open ? "▾" : "▸"}</span></button>` +
+        (open ? ms.map(x => `<button class="sub ${m === x[0] ? "on" : ""}" onclick="go('${x[2]}')"><span class="sl">${esc(x[1])}</span></button>`).join("") : ""); }).join("");
 }
 function subnavHTML(seg) {   /* sibling shortcuts inside a group. Not shown since v0.19.2 (Stefan, 2026-11-13: "remove the top part completely"); kept in case it comes back */
   const m = moduleOf(seg), me1 = MODULES.find(x => x[0] === m); if (!me1) return "";

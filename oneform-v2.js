@@ -17,6 +17,7 @@ const OF_ITEMS = {};   /* store -> { state: 'loading' | 'ok' | 'fail', list, err
 const OF_STEPS = ["Where", "Lines", "Payment", "Photo"];
 const OF_CSS = `<style>.of-steps{display:flex;gap:6px;margin-bottom:12px}.of-steps button{flex:1;min-width:0;border:1px solid var(--line,#333);background:transparent;color:inherit;border-radius:10px;padding:7px 4px;font:inherit;font-size:12px;font-weight:600;opacity:.6}
   .of-steps button.on{opacity:1;border-color:var(--acc,#FF4A1C)}.of-steps button.ok{opacity:1}.of-steps b{display:block;font-size:11px;opacity:.7}
+  .of-steps.slim{gap:4px;margin-bottom:10px}.of-steps.slim button{padding:5px 2px;border-radius:8px;display:flex;gap:4px;justify-content:center;align-items:baseline;white-space:nowrap}.of-steps.slim b{display:inline}
   .of-line{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line,#333)}.of-line .m{flex:1;min-width:0}.of-line .a{flex:none;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
   .of-res{display:flex;flex-direction:column;gap:6px;margin-top:8px}.of-res button{text-align:left}.of-row{display:flex;gap:8px}.of-row>*{flex:1;min-width:0}
   .of-nav{display:flex;gap:8px;margin-top:14px}.of-nav .btn{flex:1}.of-sum td{padding:5px 0;vertical-align:top}.of-sum td:first-child{opacity:.65;padding-right:12px;white-space:nowrap}.of-tot{display:flex;justify-content:space-between;font-weight:700;padding-top:10px}</style>`;
@@ -117,11 +118,13 @@ function ofLinesStep() {
 }
 function viewOneForm() {
   const o = FD.one, st = o.step, dev = fdDev();
-  const strip = `<div class="of-steps">${OF_STEPS.map((l, i) => `<button class="${st === i ? "on" : ""} ${i < st && ofStepOk(i) ? "ok" : ""}" onclick="ofGo(${i})"><b>${i < st && ofStepOk(i) ? "✓" : i + 1}</b>${l}</button>`).join("")}</div>`;
+  const slim = typeof ui2 === "function" && ui2();   /* UI cleanup test (nav-v2.js): one slim step line, the store as a drop-down */
+  const strip = `<div class="of-steps${slim ? " slim" : ""}">${OF_STEPS.map((l, i) => `<button class="${st === i ? "on" : ""} ${i < st && ofStepOk(i) ? "ok" : ""}" onclick="ofGo(${i})"><b>${i < st && ofStepOk(i) ? "✓" : i + 1}</b>${l}</button>`).join("")}</div>`;
   let body = "";
   if (st === 0) { const theirs = ((FD.data && FD.data.store_paid) || []).filter(r => r.store === o.store).length;
     body = `<section class="card"><h2>Where and from whom</h2>
-      <div class="field"><label>For which store</label><div class="chips">${SP_ORDER.map(([k, l]) => `<button class="chip ${o.store === k ? "info" : ""}" onclick="ofStore('${k}')">${esc(l)}</button>`).join("")}</div>
+      <div class="field"><label>For which store</label>${slim ? `<select class="in" onchange="ofStore(this.value);render()">${SP_ORDER.map(([k, l]) => `<option value="${k}" ${o.store === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`
+        : `<div class="chips">${SP_ORDER.map(([k, l]) => `<button class="chip ${o.store === k ? "info" : ""}" onclick="ofStore('${k}')">${esc(l)}</button>`).join("")}</div>`}
         ${theirs ? `<div class="tiny mut" style="margin-top:6px">${esc(ofStoreName(o.store))} already entered ${theirs} purchase${theirs === 1 ? "" : "s"} paid from store cash. If this is one of them, do not enter it again: go back and tap <b>I paid this</b>.</div>` : ""}</div>
       <div class="field"><label>Supplier or shop</label><input class="in" list="ofsup" placeholder="type to search, or write the name" value="${esc(o.supplier)}" oninput="FD.one.supplier=this.value"><datalist id="ofsup">${SUPPLIERS.map(s => `<option value="${esc(s)}">`).join("")}</datalist>
         <div class="tiny mut" style="margin-top:4px">Leave empty for transport and other costs without a receipt.</div></div>
