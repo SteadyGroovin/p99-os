@@ -415,6 +415,7 @@ async function pushOn() {
    v0.37 (migration 062): Hannah (every run) and Stefan (mornings) get the order list; store leads only "count first"; Cherry and Mike none */
 const pushWho = () => ["lead", "master", "officer"].includes(role());
 function pushNudge() {
+  return "";   /* v0.56.2 (Stefan, 16 Dec: "very annoying. Should be just in the settings, not always on the page"): no banner on Home or Buy; the switch is under Settings → Device (today-v2.js) */
   if (!window.DB_USER || !pushWho() || typeof pushReady !== "function" || pushState()) return "";
   bpStyle();
   return `<section class="card bpnudge"><div><b>Turn on order alerts</b><div class="tiny mut">${role() === "lead" ? "A message on this phone at 6 am when items at your store need a count, so Hannah orders the right amount." : "A message on this phone when a store must order, with stock in the storage room or head office."}${pushReady() ? "" : " Install the app on the home screen first (Share → Add to Home Screen)."}</div></div><button class="btn primary" onclick="pushOn()">Turn on</button></section>`;
