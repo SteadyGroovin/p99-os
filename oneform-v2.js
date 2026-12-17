@@ -87,12 +87,16 @@ function ofFilter(q) {   /* the result list is redrawn alone, so the search box 
     : `<div class="mut small">No item with that name in ${esc(ofStoreName(FD.one.store))}. Use "Cost without item" and write what it is.</div>`;
 }
 function ofPick(code) { const it = ofItem(code); FD.one.add = { type: "item", item: code, qty: "", unit: it.unit, amt: "" }; render(); setTimeout(() => { const e = document.getElementById("ofqty"); if (e) e.focus(); }, 50); }
+/* v0.66.0 (Stefan, 17 Dec, after the look at December: 59 of 67 office entries were goods typed as a cost, so no quantity and no stock):
+   an account for food, drinks or packaging (50xx of a store with an item list) asks for the item. "Not in the item list" lets the line through. */
+const ofGoods = code => /^(bk|mcc|dc|mcbc|p99)-50[0-6]\d$/.test(code || "");
+const ofSteer = a => !!a && a.type === "cost" && ofGoods(a.account) && ofList().length > 0;
 function ofAddLine() {
   const o = FD.one, a = o.add; if (!a) return;
   if (a.type === "item") { if (!(+a.qty > 0)) return toast("Type the quantity."); if (!(+a.amt > 0)) return toast("Type the amount of this line.");
     const it = ofItem(a.item), f = (it.units.find(u => u[0] === a.unit) || [0, 1])[1];
     o.lines.push({ uid: ++o.n, type: "item", item: a.item, name: it.name, qty: +a.qty, unit: a.unit, count: fdR(+a.qty * f), countUnit: it.unit, amt: fdR(+a.amt) }); }
-  else { if (!a.account) return toast("Pick what kind of cost it is."); if (!(+a.amt > 0)) return toast("Type the amount.");
+  else { if (!a.account) return toast("Pick what kind of cost it is."); if (ofSteer(a) && !a.noitem) return toast("Goods go in as an item. Tap Pick the item, or tick Not in the item list."); if (!(+a.amt > 0)) return toast("Type the amount.");
     if (!(a.what || "").trim() && a.other) return toast("Write what it was.");
     o.lines.push({ uid: ++o.n, type: "cost", label: a.label, account: a.account, what: (a.what || "").trim(), amt: fdR(+a.amt) }); }
   o.add = null; render();
@@ -113,7 +117,10 @@ function ofLinesStep() {
       <div class="of-nav"><button class="btn primary" onclick="ofAddLine()">Add line</button><button class="btn ghost" onclick="FD.one.add=null;render()">Cancel</button></div>`; }
   else if (a && a.type === "cost") { const quick = SP_QUICK.map(([l, c2]) => [l, acQuick(o.store, c2)]).filter(q => q[1]);   /* v0.61.0: the chosen store's own accounts */
     form = `<div class="field" style="margin-top:12px"><label>What kind of cost${acHasChart(o.store) ? ` <span class="tiny mut">· accounts of ${esc(ofStoreName(o.store))}</span>` : ""}</label><div class="chips">${quick.map(([l, q]) => `<button class="chip ${a.label === l && !a.other ? "info" : ""}" onclick="Object.assign(FD.one.add,{label:'${l}',account:'${esc(q.code)}',other:false});render()">${esc(l)}</button>`).join("")}<button class="chip ${a.other ? "info" : ""}" onclick="Object.assign(FD.one.add,{label:'',account:'',other:true});render()">Other</button></div>
-        ${a.other ? `<select class="in" style="margin-top:8px" onchange="FD.one.add.account=this.value;FD.one.add.label=this.value?this.selectedOptions[0].text.replace(/^\\d{4} · /,''):''">${acOptions(o.store, a.account)}</select>` : ""}</div>
+        ${a.other ? `<select class="in" style="margin-top:8px" onchange="FD.one.add.account=this.value;FD.one.add.label=this.value?this.selectedOptions[0].text.replace(/^\\d{4} · /,''):'';render()">${acOptions(o.store, a.account)}</select>` : ""}
+        ${ofSteer(a) ? `<div class="alert warn" style="margin-top:8px"><div><b>Goods go in as an item.</b> Then the quantity is kept and the stock of ${esc(ofStoreName(o.store))} goes up.</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px"><button class="btn sm primary" onclick="FD.one.add={type:'pick'};render();setTimeout(()=>{ofFilter('');const e=document.getElementById('ofq');if(e)e.focus()},50)">Pick the item</button>
+            <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" ${a.noitem ? "checked" : ""} onchange="FD.one.add.noitem=this.checked"> Not in the item list</label></div></div>` : ""}</div>
       <div class="of-row"><div class="field" style="flex:2"><label>Details</label><input class="in" placeholder="${a.label === "Transport" ? "who and why" : "e.g. 5 kg banana"}" value="${esc(a.what || "")}" oninput="FD.one.add.what=this.value"></div>
         <div class="field"><label>Amount ₱</label><input class="in num" inputmode="decimal" placeholder="0.00" value="${esc(String(a.amt))}" oninput="FD.one.add.amt=this.value" onkeydown="if(event.key==='Enter')ofAddLine()"></div></div>
       <div class="of-nav"><button class="btn primary" onclick="ofAddLine()">Add line</button><button class="btn ghost" onclick="FD.one.add=null;render()">Cancel</button></div>`; }
