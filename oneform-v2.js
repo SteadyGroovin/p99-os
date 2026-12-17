@@ -57,7 +57,11 @@ function ofStore(k) {
 const ofTotal = () => fdR(FD.one.lines.reduce((a, l) => a + (+l.amt || 0), 0));
 const ofCostText = l => `${l.label}${l.what ? " - " + l.what : ""}`;
 const ofLineText = l => l.type === "item" ? `${fmt(+l.qty)} ${l.unit} ${l.name}` : ofCostText(l);
-const ofNeedPhoto = () => FD.one.pay_mode === "bill" || ofTotal() >= 500;
+/* v0.65.0 (migration 093; Stefan, 17 Dec): the catch-up from November. Up to the clean cut an entry may be saved without the paper;
+   it carries a "no receipt" mark (Expense page, "No receipt yet"). From the day after the cut the photo rule is back; the database refuses the mark too. */
+const OF_CUT = "2026-12-20";
+const ofNoPaper = () => !!FD.one.nopaper && !FD.one.photo && FD.one.day <= OF_CUT;
+const ofNeedPhoto = () => !ofNoPaper() && (FD.one.pay_mode === "bill" || ofTotal() >= 500);
 function ofStepOk(i) {
   const o = FD.one;
   if (i === 0) return !!o.store && !!o.day && o.day <= today();
@@ -139,12 +143,13 @@ function viewOneForm() {
     body = `<section class="card"><h2>Payment</h2>
       <div class="seg"><button class="btn ${o.pay_mode === "paid_now" ? "on" : ""}" onclick="FD.one.pay_mode='paid_now';render()">Paid now</button><button class="btn ${o.pay_mode === "bill" ? "on" : ""}" onclick="FD.one.pay_mode='bill';render()">Bill (pay later)</button></div>${o.pay_mode === "bill" && SUPPLIER_INFO[o.supplier] && SUPPLIER_INFO[o.supplier].pay_mode === "paid_now" ? `<div class="alert warn" style="margin-top:8px">${esc(o.supplier)} is normally paid in cash. Pick Bill only if nobody has paid it yet.</div>` : ""}
       ${o.pay_mode === "paid_now" ? `<div class="field" style="margin-top:12px"><label>Paid from</label><div class="chips">${FD_POTS.map(([k, l]) => `<button class="chip ${o.pay_source === k ? "info" : ""}" onclick="FD.one.pay_source='${k}';render()">${esc(l)}</button>`).join("")}</div>
-          ${pot.as_of != null ? `<div class="tiny mut" style="margin-top:4px">${esc(fdPotName(o.pay_source))} should hold ${fdP(+pot.balance)}, after this ${fdP(fdR(+pot.balance - ofTotal()))}.</div>` : ""}</div>`
+          ${pot.as_of != null && !(typeof spOff === "function" && spOff()) ? `<div class="tiny mut" style="margin-top:4px">${esc(fdPotName(o.pay_source))} should hold ${fdP(+pot.balance)}, after this ${fdP(fdR(+pot.balance - ofTotal()))}.</div>` : ""}</div>`
         : `<div class="tiny mut" style="margin-top:10px">A bill is not paid yet. It goes to Bills: check it, the COO releases it, then mark it paid.${ofKnownSup(o.supplier) ? "" : ` <b>A bill needs a supplier from the list.</b> ${o.supplier.trim() ? `"${esc(o.supplier.trim())}" is not on it: pick one in step 1.` : "Pick one in step 1."}`}</div>`}
       <div class="of-tot"><span>Total</span><span>${fdP(ofTotal())}</span></div></section>`; }
   else { const need = ofNeed(), mixed = o.lines.some(l => l.type === "item") && o.lines.some(l => l.type === "cost");
     body = `<section class="card"><h2>Photo and save</h2>
       <div class="field">${photoBtn(ofNeedPhoto() ? "Photo of the receipt (required)" : "Photo of the receipt", "FD.one.photo=id;render()", o.photo)} ${thumb(o.photo)}</div>
+      ${o.day <= OF_CUT && !o.photo ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:-2px 0 10px"><input type="checkbox" ${o.nopaper ? "checked" : ""} onchange="FD.one.nopaper=this.checked;render()"><span>No receipt <span class="tiny mut">· for entries up to Sun, Dec 20. It is listed under "No receipt yet".</span></span></label>` : ""}
       <table class="of-sum"><tbody><tr><td>Store</td><td>${esc(ofStoreName(o.store))}</td></tr><tr><td>Supplier</td><td>${esc(o.supplier.trim() || "—")}${o.invoice.trim() ? ` · no. ${esc(o.invoice.trim())}` : ""}</td></tr>
         <tr><td>Day</td><td>${esc(dayName(o.day))}</td></tr><tr><td>Lines</td><td>${o.lines.map(l => `${esc(ofLineText(l))} · ${fdP(l.amt)}`).join("<br>") || "—"}</td></tr>
         <tr><td>Payment</td><td>${o.pay_mode === "bill" ? "Bill (pay later)" : "Paid now from " + esc(fdPotName(o.pay_source))}</td></tr></tbody></table>
@@ -153,13 +158,14 @@ function viewOneForm() {
       <button class="btn primary full" style="margin-top:12px" ${need.length || o.busy ? "disabled" : ""} onclick="ofSave()">${o.busy ? "Saving…" : "Save · " + fdP(ofTotal())}</button>
       ${need.length ? `<div class="tiny mut" style="margin-top:6px">Still needed: ${need.join(", ")}.</div>` : ""}</section>`; }
   const nav = `<div class="of-nav">${st > 0 ? `<button class="btn ghost" onclick="ofGo(${st - 1})">Back</button>` : `<button class="btn ghost" onclick="FD.one=null;render()">Cancel</button>`}${st < 3 ? `<button class="btn primary" ${ofStepOk(st) ? "" : "disabled"} onclick="ofGo(${st + 1})">Next: ${OF_STEPS[st + 1]}</button>` : ""}</div>`;
-  return shell(o.pay_mode === "bill" ? "New bill" : "New expense", ofStoreName(o.store), OF_CSS + (dev ? `<div class="alert info">Test page: sample items, nothing is saved to the real app.</div>` : "") + strip + body + nav, { back: "#/fund" });
+  return shell(o.pay_mode === "bill" ? "New bill" : "New expense", ofStoreName(o.store), OF_CSS + (dev ? `<div class="alert info">Test page: sample items, nothing is saved to the real app.</div>` : "") + strip + body + nav, { back: typeof spOff === "function" && spOff() ? "#/spend" : "#/fund" });
 }
 /* the records this form becomes (see the head of this file) */
 function ofRecords(photo) {
   const o = FD.one, sup = o.supplier.trim() || null, inv = o.invoice.trim() || null, bill = o.pay_mode === "bill";
   const items = o.lines.filter(l => l.type === "item"), costs = o.lines.filter(l => l.type === "cost");
   const base = { day: o.day, supplier: sup, pay_mode: o.pay_mode, pay_source: bill ? null : o.pay_source, by: (typeof S !== "undefined" && S.me) || null, photo_path: photo };
+  if (ofNoPaper() && !photo) base.no_receipt = true;
   const recs = [];
   if (items.length) recs.push({ ...base, id: o.id, kind: bill ? "delivery" : "purchase", invoice: inv, total: fdR(items.reduce((a, l) => a + l.amt, 0)),
     lines: items.map(l => ({ item: l.item, qty: l.qty, unit: l.unit, price: l.amt / l.qty, text: `${fmt(l.qty)} ${l.unit}` })) });
@@ -190,5 +196,6 @@ async function ofSave() {
   FD.one = null;
   toast(dev ? (bill ? "Test page: a bill is not kept here." : "Saved in the test.") : bill ? `Bill saved · ${fdP(total)}. It waits in Bills to be checked.` : `Saved · ${fdP(total)} for ${ofStoreName(store)}.`);
   if (!dev) { if (bill && typeof bpLoad === "function") bpLoad(true); if (typeof OS_STORE !== "undefined" && OS_STORE === store && typeof Sync !== "undefined" && Sync.reload) Sync.reload(); }
+  if (typeof nrLoad === "function") nrLoad(true);
   await fdLoad(true); render(); window.scrollTo(0, 0);
 }

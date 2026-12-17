@@ -39,7 +39,7 @@ async function fdLoad(force) {
   FD.state = "loading";
   try {
     if (fdDev()) { if (!FD.data) FD.data = await fetch("dev-fund.json").then(r => r.json()); }
-    else { const r = await sb.rpc("os_fund_ledger", { p_days: 400 }); if (r.error) throw r.error; FD.data = r.data; }
+    else { const r = await sb.rpc(spOff() ? "os_spend_entries" : "os_fund_ledger", { p_days: 400 }); if (r.error) throw r.error; FD.data = r.data; }   /* v0.65.0: the Admin officer gets the entries only */
     FD.state = "ok"; FD.err = ""; FD.at = Date.now();
   } catch (x) { FD.state = "fail"; FD.err = x.message || String(x); }
   if (/^#\/(fund|spend)/.test(location.hash)) render();
@@ -229,9 +229,30 @@ function spSheet(day, mine) {
       ${has ? "" : `<div class="sp-sh-note">No start is set for the Expense box yet, so beginning and remaining cash are empty.</div>`}${cnt ? "" : `<div class="sp-sh-note">No count saved for this day.</div>`}</div>
     <div class="sp-sh-sign"><div><b>${esc(((typeof Store !== "undefined" && Store.person("cherry")) || {}).name || "Cherry")}</b>Prepared by · Finance Officer</div><div><b>&nbsp;</b>Received by</div></div></div>`;
 }
+/* v0.65.0 (migration 093; Stefan, 17 Dec: "Hannah needs right now access and the rights to be able to encode expense entries"): the Admin officer
+   enters and corrects expenses and bills like Finance. She sees the form and the entries; what a box holds, the counts and Office cash stay with the office. */
+const spOff = () => typeof officerLogin === "function" && officerLogin() && !moneyOK();
+const spOK = () => moneyOK() || spOff();
+/* entered without the paper during the catch-up (receipt_nopaper): the office and the officer see what still needs its receipt */
+const NR = { list: null, at: 0, loading: false };
+async function nrLoad(force) {
+  if (!spOK() || NR.loading || (!force && NR.list && Date.now() - NR.at < 60e3)) return;
+  if (fdDev()) { NR.list = NR.list || []; NR.at = Date.now(); return; }
+  NR.loading = true; const r = await sb.rpc("os_no_receipt_list"); NR.loading = false; NR.at = Date.now();
+  const had = JSON.stringify(NR.list); NR.list = r.error ? (NR.list || []) : (r.data || []);
+  if (JSON.stringify(NR.list) !== had && /^#\/spend/.test(location.hash || "") && !FD.one && !EX.form) render();
+}
+function nrCard() {
+  const L = NR.list || []; if (!L.length) return "";
+  const tot = fdR(L.reduce((a, r) => a + (+r.total || 0), 0));
+  return `<section class="card no-print"><h2>No receipt yet <span class="tiny mut">${L.length} · ${fdP(tot)}</span></h2>
+    <div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>Store</th><th>What</th><th>Day</th><th class="n">Amount</th></tr></thead><tbody>${L.map(r => `<tr><td>${esc(r.store)}</td><td>${esc(r.supplier || "")}${r.invoice ? ` <span class="mut">no. ${esc(r.invoice)}</span>` : ""}<div class="tiny mut">${r.mode === "bill" ? "bill" : "paid"}${r.what ? " · " + esc(r.what) : ""}${r.by ? " · " + esc(r.by) : ""}</div></td><td class="mut" style="white-space:nowrap">${esc(dayName(String(r.day).slice(0, 10)))}</td><td class="n">${fdP(+r.total)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="tiny mut" style="margin-top:6px">Entered without the paper during the catch-up. Keep the receipt when it turns up.</div></section>`;
+}
 function viewSpend() {
-  if (!moneyOK()) return shell("Expense", "", `<div class="alert info">For the office and the owners only.</div>`, { back: "#/today" });
-  if (!FD.sp) spStart(); fdLoad(); exLoad();
+  if (!spOK()) return shell("Expense", "", `<div class="alert info">For the office and the owners only.</div>`, { back: "#/today" });
+  const off = spOff();
+  if (!FD.sp) spStart(); fdLoad(); exLoad(); nrLoad();
   if (FD.one && FD.data) return viewOneForm();   /* v0.55.0: the one form for an expense or a bill (oneform-v2.js) */
   const s = FD.sp;
   const day = s.day, mine = fdRows(null).filter(r => r.kind === "spent" && r.day === day);
@@ -250,9 +271,9 @@ function viewSpend() {
         <div class="tiny mut" style="margin-top:6px">Day you paid</div><input class="in" type="date" max="${today()}" value="${esc(c.day)}" onchange="FD.claim.day=this.value">
         <div style="display:flex;gap:8px;margin-top:8px"><button class="btn primary sm" ${c.busy ? "disabled" : ""} onclick="spClaimSave()">${c.busy ? "Saving…" : "Save · " + fdP(+r.total)}</button><button class="btn ghost sm" onclick="FD.claim=null;render()">Cancel</button></div></div>` : `<button class="btn sm sp-mine" onclick="spClaim('${esc(r.id)}')">I paid this</button>`}</div>
       <div class="sp-amt">${fdP(+r.total)}</div></div>`).join("");
-  return shell("Expense", "what the office pays in cash", FD_PRINT + `<style>.sp-row{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line,#e5e5e5)}.sp-main{flex:1;min-width:0}.sp-amt{flex:none;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+  return shell("Expense", off ? "expenses and bills for every store" : "what the office pays in cash", FD_PRINT + `<style>.sp-row{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line,#e5e5e5)}.sp-main{flex:1;min-width:0}.sp-amt{flex:none;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
       .sp-claim{margin-top:8px;padding:10px;border:1px solid var(--line,#e5e5e5);border-radius:10px;max-width:420px;box-sizing:border-box}.sp-claim .in{width:100%;box-sizing:border-box}.sp-mine{margin-top:6px;white-space:nowrap}</style>
-    ${SP_SHEET_CSS}${spSheet(day, mine)}${exCard()}${(() => { const b = boxes.find(x => x.k === "office_fund"); return b ? fdShortHint("office_fund", b.started ? (b.end != null && b.end < 0 ? -b.end : 0) : b.out - b.inn, day, b.started) : ""; })()}
+    ${off ? "" : SP_SHEET_CSS + spSheet(day, mine)}${exCard()}${off ? "" : (() => { const b = boxes.find(x => x.k === "office_fund"); return b ? fdShortHint("office_fund", b.started ? (b.end != null && b.end < 0 ? -b.end : 0) : b.out - b.inn, day, b.started) : ""; })()}
     <section class="card no-print"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary" onclick="ofStart('paid_now')">+ Expense</button><button class="btn" onclick="ofStart('bill')">+ Bill</button>
         <label class="tiny mut" style="margin-left:auto">Day <input class="in" type="date" style="width:auto;display:inline-block" max="${today()}" value="${esc(s.day)}" onchange="FD.sp.day=this.value||today();render()"></label></div>
       <div class="tiny mut" style="margin-top:6px">One form for both: store, lines with quantity, payment, photo.</div></section>
@@ -260,16 +281,16 @@ function viewSpend() {
       ${mine.length ? `<div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>Store</th><th>What</th><th>From</th><th class="n">Amount</th></tr></thead><tbody>${mine.map(r => `<tr${r.ref ? ` class="extap" onclick="exOpen('${esc(r.ref)}')" title="Edit this expense"` : ""}><td>${esc(r.store)}</td><td>${esc(r.what || "")}${r.ref && exOpenFor(r.ref) ? " " + chip("warn", "waiting for Stefan") : ""}<div class="tiny mut">${esc(r.by || "")}</div></td><td class="mut">${esc(fdPotName(r.party))}</td><td class="n">${fdP(-r.amount)}</td></tr>`).join("")}
         <tr class="tot"><td colspan="3">Total</td><td class="n">${fdP(tot)}</td></tr></tbody></table></div>` : `<div class="mut small">Nothing recorded for this day yet.</div>`}
       <div class="tiny mut no-print" style="margin-top:6px">Every store's purchases paid from the office pots on this day, including those the stores enter. Tap a line to correct it.</div>
-      ${mine.length ? `<div class="no-print" style="display:flex;gap:8px;margin-top:10px"><button class="btn primary" onclick="window.print()">Print the report</button><button class="btn ghost" onclick="fdLoad(true)">Refresh</button></div>` : ""}</section>
+      ${mine.length ? `<div class="no-print" style="display:flex;gap:8px;margin-top:10px">${off ? "" : `<button class="btn primary" onclick="window.print()">Print the report</button>`}<button class="btn ghost" onclick="fdLoad(true)">Refresh</button></div>` : ""}</section>
     ${byStore.length ? `<section class="card no-print"><h2>By store</h2><div class="fd-scroll"><table class="fd-tbl"><tbody>${byStore.map(([l, v, n]) => `<tr><td>${esc(l)} <span class="tiny mut">${n}</span></td><td class="n">${fdP(v)}</td></tr>`).join("")}
         <tr class="tot"><td>Total</td><td class="n">${fdP(tot)}</td></tr></tbody></table></div></section>` : ""}
-    ${boxes.length ? `<section class="card no-print"><h2>The boxes on this day</h2><div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>Box</th><th class="n">Start of day</th><th class="n">In</th><th class="n">Out</th><th class="n">Should hold</th><th class="n">Counted</th><th class="n">Difference</th></tr></thead><tbody>
+    ${nrCard()}${boxes.length && !off ? `<section class="card no-print"><h2>The boxes on this day</h2><div class="fd-scroll"><table class="fd-tbl"><thead><tr><th>Box</th><th class="n">Start of day</th><th class="n">In</th><th class="n">Out</th><th class="n">Should hold</th><th class="n">Counted</th><th class="n">Difference</th></tr></thead><tbody>
         ${boxes.map(b => `<tr><td>${esc(b.name)}</td><td class="n">${fdP(b.start)}</td><td class="n">${b.inn ? fdP(b.inn) + `<div class="tiny mut">from ${esc(b.src.map(x => x[0]).join(", "))}</div>` : ""}</td><td class="n">${b.out ? fdP(b.out) + (b.to.length ? `<div class="tiny mut">to ${esc([...new Set(b.to)].join(", "))}</div>` : "") : ""}</td><td class="n">${fdP(b.end)}</td><td class="n">${fdP(b.counted)}</td><td class="n">${b.diff == null ? "—" : b.diff === 0 ? "0.00" : (b.diff > 0 ? "+" : "−") + fdP(Math.abs(b.diff))}</td></tr>`).join("")}</tbody></table></div>
         ${boxes.some(b => b.end == null) ? `<div class="tiny mut" style="margin-top:6px">A box with no start shows no balance yet.</div>` : ""}</section>` : ""}
-    <section class="card no-print"><h2>Entered by the stores <span class="tiny mut">${sp.length} · paid from store cash · last 3 weeks</span></h2>
+    ${off ? "" : `<section class="card no-print"><h2>Entered by the stores <span class="tiny mut">${sp.length} · paid from store cash · last 3 weeks</span></h2>
       <div class="tiny mut" style="margin-bottom:8px">Did you pay one of these from your box? Tap <b>I paid this</b>. Do not enter it again.</div>
       ${FD.undo ? `<div class="alert info" style="margin-bottom:8px">Moved to ${esc(fdPotName(FD.undo.pot))}: ${esc(FD.undo.label)}. <a href="#" onclick="spClaimUndo();return false">Undo</a></div>` : ""}
-      ${sp.length ? `<div>${spList}</div>` : `<div class="mut small">Nothing: no store entry is marked as paid from store cash.</div>`}</section>${exSheet()}`, { back: "#/fund" });
+      ${sp.length ? `<div>${spList}</div>` : `<div class="mut small">Nothing: no store entry is marked as paid from store cash.</div>`}</section>`}${exSheet()}`, { back: off ? "#/today" : "#/fund" });
 }
 /* v0.53.0 (migration 080): the office takes over a store's paid-now entry: which box paid, and on which day. The delivery day stays. */
 function spClaim(id) { FD.claim = { id, pot: (FD.sp && FD.sp.from !== "store_fund" && FD_POTS.some(p => p[0] === FD.sp.from) ? FD.sp.from : "office_fund"), day: today(), busy: false }; FD.undo = null; render(); }
@@ -401,7 +422,7 @@ async function exCall(fn, args) {
   try { const r = await sb.rpc(fn, args); return r.error ? { error: r.error.message || String(r.error) } : { data: r.data }; } catch (x) { return { error: x.message || String(x) }; }
 }
 async function exLoad(force) {
-  if (!moneyOK() || EX.loading || (!force && EX.list && Date.now() - EX.at < 60e3)) return;
+  if (!(moneyOK() || (typeof spOff === "function" && spOff())) || EX.loading || (!force && EX.list && Date.now() - EX.at < 60e3)) return;
   EX.loading = true; const r = await exCall("os_expense_changes", { p_days: 30 }); EX.loading = false; EX.at = Date.now();
   const had = JSON.stringify(EX.list); EX.list = r.error ? (EX.list || []) : (r.data || []);
   if (JSON.stringify(EX.list) !== had && /^(#\/(fund|spend|today)?)?$/.test(location.hash || "") && !EX.form) render();
