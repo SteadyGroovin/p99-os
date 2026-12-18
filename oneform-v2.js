@@ -54,7 +54,11 @@ function ofStore(k) {
   if (lost) toast(lost + " cost line" + (lost === 1 ? "" : "s") + " removed: pick the kind of cost again for this store.");
   o.store = k; o.add = null; ofLoadItems(k); render();
 }
-const ofTotal = () => fdR(FD.one.lines.reduce((a, l) => a + (+l.amt || 0), 0));
+/* v0.67.0 (Hannah, 18 Dec: "some receipts include additional VAT ... the total does not match the receipt"): a tick adds 12 % on top of the lines,
+   as Receive already accepts it. The line prices stay as printed; the total of each saved part carries its share of the VAT. */
+const ofNet = () => fdR(FD.one.lines.reduce((a, l) => a + (+l.amt || 0), 0));
+const ofVat = () => FD.one.vat ? fdR(ofNet() * 0.12) : 0;
+const ofTotal = () => fdR(ofNet() + ofVat());
 const ofCostText = l => `${l.label}${l.what ? " - " + l.what : ""}`;
 const ofLineText = l => l.type === "item" ? `${fmt(+l.qty)} ${l.unit} ${l.name}` : ofCostText(l);
 /* v0.65.0 (migration 093; Stefan, 17 Dec): the catch-up from November. Up to the clean cut an entry may be saved without the paper;
@@ -129,7 +133,8 @@ function ofLinesStep() {
       <div class="tiny mut" style="margin-top:6px">${c.state === "loading" ? `Loading the items of ${esc(ofStoreName(o.store))}…` : c.state === "fail" ? `The item list did not load (${esc(c.err || "")}). <a href="#" onclick="delete OF_ITEMS['${o.store}'];ofLoadItems('${o.store}');render();return false">Try again</a>`
         : has ? "Item: goods with a quantity (eggs, beef, cups). Cost without item: transport, a utility bill, a repair." : `${esc(ofStoreName(o.store))} has no item list in the app. Use "Cost without item" and write what it is, with the quantity.`}</div>`;
   return `<section class="card"><h2>What is on the receipt <span class="tiny mut">${o.lines.length} line${o.lines.length === 1 ? "" : "s"}</span></h2>
-    ${lines || `<div class="mut small">No lines yet.</div>`}${o.lines.length ? `<div class="of-tot"><span>Total</span><span>${fdP(ofTotal())}</span></div>` : ""}${form}</section>`;
+    ${lines || `<div class="mut small">No lines yet.</div>`}${o.lines.length ? `${o.vat ? `<div class="of-tot" style="font-weight:400"><span>Lines</span><span>${fdP(ofNet())}</span></div><div class="of-tot" style="font-weight:400;border:0;margin-top:0;padding-top:0"><span>12% VAT on top</span><span>${fdP(ofVat())}</span></div>` : ""}<div class="of-tot"><span>Total</span><span>${fdP(ofTotal())}</span></div>
+      <label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" ${o.vat ? "checked" : ""} onchange="FD.one.vat=this.checked;render()"><span>The receipt adds 12% VAT on top <span class="tiny mut">· tick only when the total on the paper is higher than the lines.</span></span></label>` : ""}${form}</section>`;
 }
 function viewOneForm() {
   const o = FD.one, st = o.step, dev = fdDev();
@@ -159,7 +164,7 @@ function viewOneForm() {
       ${o.day <= OF_CUT && !o.photo ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:-2px 0 10px"><input type="checkbox" ${o.nopaper ? "checked" : ""} onchange="FD.one.nopaper=this.checked;render()"><span>No receipt <span class="tiny mut">· for entries up to Sun, Dec 20. It is listed under "No receipt yet".</span></span></label>` : ""}
       <table class="of-sum"><tbody><tr><td>Store</td><td>${esc(ofStoreName(o.store))}</td></tr><tr><td>Supplier</td><td>${esc(o.supplier.trim() || "—")}${o.invoice.trim() ? ` · no. ${esc(o.invoice.trim())}` : ""}</td></tr>
         <tr><td>Day</td><td>${esc(dayName(o.day))}</td></tr><tr><td>Lines</td><td>${o.lines.map(l => `${esc(ofLineText(l))} · ${fdP(l.amt)}`).join("<br>") || "—"}</td></tr>
-        <tr><td>Payment</td><td>${o.pay_mode === "bill" ? "Bill (pay later)" : "Paid now from " + esc(fdPotName(o.pay_source))}</td></tr></tbody></table>
+        ${o.vat ? `<tr><td>VAT</td><td>12% on top · ${fdP(ofVat())}</td></tr>` : ""}<tr><td>Payment</td><td>${o.pay_mode === "bill" ? "Bill (pay later)" : "Paid now from " + esc(fdPotName(o.pay_source))}</td></tr></tbody></table>
       ${mixed ? `<div class="tiny mut" style="margin-top:6px">The goods and each cost are kept as their own line in the lists, with the same supplier and photo.</div>` : ""}
       ${o.err ? `<div class="alert bad" style="margin-top:10px">${esc(o.err)}</div>` : ""}
       <button class="btn primary full" style="margin-top:12px" ${need.length || o.busy ? "disabled" : ""} onclick="ofSave()">${o.busy ? "Saving…" : "Save · " + fdP(ofTotal())}</button>
@@ -178,6 +183,8 @@ function ofRecords(photo) {
     lines: items.map(l => ({ item: l.item, qty: l.qty, unit: l.unit, price: l.amt / l.qty, text: `${fmt(l.qty)} ${l.unit}` })) });
   costs.forEach((l, i) => { const own = !items.length && i === 0;   /* one SI number is entered once (os_submit refuses a second) */
     recs.push({ ...base, id: `${o.id}-c${l.uid}`, kind: "other", invoice: own ? inv : null, description: ofCostText(l) + (inv && !own ? ` (receipt no. ${inv})` : ""), account: l.account, total: l.amt, lines: [] }); });
+  if (o.vat && recs.length) { let left = ofTotal();   /* each part carries its share; the last one takes the rounding, so the parts add up to the total on the paper */
+    recs.forEach((r, i) => { r.total = i === recs.length - 1 ? fdR(left) : fdR(r.total * 1.12); left -= r.total; if (r.kind === "other") r.description += " (with 12% VAT)"; }); }
   return recs;
 }
 async function ofSave() {
