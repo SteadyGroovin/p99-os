@@ -478,6 +478,7 @@ function viewOverview() {
   return shell("Overview", "every store · read only", `
     ${tiles}
     <section class="card"><h2>Needs attention</h2>${att.length ? `<ul class="small" style="margin:0;padding-left:18px">${att.map(a => `<li>${a}</li>`).join("")}</ul>` : `<div class="mut">Nothing stands out.</div>`}</section>
+    ${typeof hsCard === "function" ? hsCard() : ""}
     ${table}
     <div class="tiny mut" style="margin:8px 2px">Sales: the Sales Monitoring sheets (cash and GCash), loaded to ${esc(salesTo)}. Cash yesterday: cash counted on the morning round, cash only; "vs till" only where the till reports cash (Pizza 99, Burger Kong). Spent and bills: what the stores receive in the app. To order: items under their minimum with a fresh count; the office orders them. Updated ${esc(new Date(OV.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}. <a href="#/overview" onclick="ovLoad(true);return false">Refresh</a></div>`);
 }

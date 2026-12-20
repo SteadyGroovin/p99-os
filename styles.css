@@ -719,3 +719,11 @@ button.cn-tl:hover{background:var(--surf2)}
 .sltbl td:first-child{white-space:nowrap}
 /* v0.62.0: "Paid in cash: not a bill" on a bill (order-v2.js) */
 .bpcash{display:grid;gap:6px;margin-top:10px}
+
+/* v0.68 Hygiene, every store (hygiene-v2.js) */
+.hsrow{display:grid; grid-template-columns:minmax(0,1fr) 74px 52px; gap:10px; align-items:center; width:100%; min-height:64px; padding:10px 0; background:none; border:0; border-top:1px solid var(--line); text-align:left; color:inherit}
+h2 + .hsrow{border-top:0} .hsnm{display:grid; min-width:0; overflow-wrap:anywhere} .hsv{display:grid; text-align:right} .hsv b{font-size:19px}
+.hsln{display:block; width:100%} .hsln path{fill:none; stroke:var(--ink); stroke-width:2; stroke-linejoin:round; stroke-linecap:round} .hsln circle{fill:var(--p99)} .hsln line{stroke:var(--line)} .hsln text{fill:var(--mut); font-size:11px}
+.hstop{display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px} .hstop .big{font-family:var(--fd); font-size:32px; line-height:40px; font-weight:600}
+.hsp{border-top:1px solid var(--line); padding:10px 0; overflow-wrap:anywhere} h2 + .hsp{border-top:0} .hsph{display:flex; justify-content:space-between; align-items:center; gap:8px}
+@media (min-width:700px){ .hsrow{grid-template-columns:minmax(0,1fr) 160px 70px} .hstop + .hsln{max-width:640px} }

@@ -480,6 +480,7 @@ function render() {
     case "spend": html = viewSpend(); break;                /* v0.46: the office's quick expense */
     case "minimums": html = viewMinimums(); break;
     case "overview": html = viewOverview(); break;            /* v0.37 (migration 062): the owners' page */            /* v0.36 (migration 061) */
+    case "hygiene": html = viewHygiene(seg[1]); break;      /* v0.68 (migration 098): hygiene of every store, owners */
     case "sizes": html = viewSizes(); break;               /* v0.13: pack sizes written down by the team */
     case "money": html = viewMoney(); break;              /* v0.15: money moves */
     case "suppliers": html = viewSuppliers(); break;       /* v0.14: suppliers, stores, prices */

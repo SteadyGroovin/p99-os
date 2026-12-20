@@ -22,7 +22,7 @@ const MODULES = [
   ["stock", "Stock", "#/stock", "grid", "Inventory"], ["count", "Count", "#/count", "grid", "Inventory"], ["receive", "Receive", "#/receive", "box", "Inventory"], ["transfers", "Pull-outs", "#/transfers", "box", "Inventory"], ["variance", "Variance", "#/variance", "grid", "Inventory"], ["yield", "Yield", "#/yield", "grid", "Inventory"], ["records", "Records", "#/records", "list", "Inventory"], ["minimums", "Minimums", "#/minimums", "grid", "Inventory"],
   ["buy", "Buy", "#/buy", "coins", "Buying"], ["daily", "Daily", "#/daily", "box", "Buying"], ["order", "Order", "#/order", "coins", "Buying"], ["approve", "Approve", "#/approve", "check", "Buying"], ["bills", "Bills", "#/bills", "coins", "Buying"], ["payables", "Payables", "#/payables", "coins", "Buying"], ["purchases", "Purchases", "#/purchases", "coins", "Buying"], ["suppliers", "Suppliers", "#/suppliers", "coins", "Buying"],
   ["overview", "Overview", "#/overview", "finance", "Money"], ["fund", "Office cash", "#/fund", "finance", "Money"], ["spend", "Expense", "#/spend", "coins", "Money"], ["money", "Store funds", "#/money", "finance", "Money"], ["finance", "P&L", "#/finance", "finance", "Money"], ["books", "Month close", "#/books", "finance", "Money"], ["accounts", "Accounts", "#/accounts", "finance", "Money"],
-  ["tasks", "Tasks", "#/tasks", "list", "Team"], ["questions", "Questions", "#/questions", "list", "Team"], ["report", "Tickets", "#/report", "alert", "Team"], ["clean", "Clean", "#/clean", "check", "Team"], ["logins", "Logins", "#/logins", "dots", "Team"],
+  ["tasks", "Tasks", "#/tasks", "list", "Team"], ["questions", "Questions", "#/questions", "list", "Team"], ["report", "Tickets", "#/report", "alert", "Team"], ["clean", "Clean", "#/clean", "check", "Team"], ["hygiene", "Hygiene", "#/hygiene", "check", "Team"], ["logins", "Logins", "#/logins", "dots", "Team"],
   ["papers", "Papers", "#/papers", "list", "Office"], ["contracts", "Contracts", "#/contracts", "list", "Office"], ["companies", "Companies", "#/companies", "list", "Office"],
   ["items", "Items", "#/items", "box", "Catalogue"], ["recipes", "Recipes", "#/recipes", "list", "Catalogue"], ["sizes", "Pack sizes", "#/sizes", "box", "Catalogue"],
   ["users", "Users", "#/users", "dots", "Settings"], ["stores", "Stores", "#/stores", "dots", "Settings"], ["rules", "Rules", "#/rules", "dots", "Settings"], ["more", "Device", "#/more", "dots", "Settings"],
@@ -34,7 +34,7 @@ const moduleOf = seg => SEG_MODULE[seg] || seg;
 const modsFor = () => MODULES.filter(m => canOpen(m[0]));
 const SETUP = MODULES.filter(m => ["users", "stores", "rules"].includes(m[0]))   /* v0.19.6: nothing that is already in the menu (Stefan: "that also shouldn't be double") */.map(m => [m[1], m[2], ({ users: "who has which login and what they see", stores: "where stock is sent and received", suppliers: "terms, delivery days, what we buy, prices", recipes: "what each pizza, slice and batch uses", sizes: "how much is inside a can, pack or box", accounts: "expense categories, as in the accounting book", books: "what each fund held, lock a finished month", rules: "₱ limit for Mike's approval, safety days" })[m[0]]]);
 const PIN_KEY = "rocketos_pins";
-const PIN_DEFAULT = { owner: ["overview"], master: ["sales", "stock", "money"], finance: ["bills", "spend", "fund"], admin: ["bills", "money", "tasks"], officer: ["walk", "stock", "tasks"], lead: ["tasks", "count", "order"], walk: ["tasks", "report", "receive"], crew: ["count", "receive", "clean"] };
+const PIN_DEFAULT = { owner: ["hygiene", "overview"], master: ["sales", "stock", "money"], finance: ["bills", "spend", "fund"], admin: ["bills", "money", "tasks"], officer: ["walk", "stock", "tasks"], lead: ["tasks", "count", "order"], walk: ["tasks", "report", "receive"], crew: ["count", "receive", "clean"] };
 function pins() {
   let p = null; try { p = JSON.parse(localStorage.getItem(PIN_KEY) || "null"); } catch (e) { }
   const r = financeLogin() ? "finance" : officeLogin() ? "admin" : officerLogin() ? "officer" : role(); const ok = modsFor().map(m => m[0]);
@@ -52,8 +52,8 @@ function canOpen(s0) {
   const r = role(), adm = officeLogin(), fin = financeLogin(), m = r === "master";
   /* v0.22 (Stefan, 15 Nov, Burger Kong access for Cath): the store lead sees tasks, inventory (stock, count, receive) and ordering for her own store */
   /* v0.23 (Stefan, 15 Nov: Hannah gets inventory, buying and the team): every store and D'Mall Storage, the all-stores stock, Papers. v0.23.2 (16 Nov): plus the morning run and the cash count (migration 040). Not sales, funds, bills, approving or roles. v0.23.3 (16 Nov, migration 043): plus recipes */
-  if (r === "owner") return ["", "overview", "more", "settings", "who", "password", "modules"].includes(s0);   /* v0.37 (migration 062): Mike watches, one read-only page */
-  if (s0 === "overview") return m;
+  if (r === "owner") return ["", "overview", "hygiene", "more", "settings", "who", "password", "modules"].includes(s0);   /* v0.37 (migration 062): Mike watches, one read-only page */
+  if (s0 === "overview" || s0 === "hygiene") return m;   /* v0.68 (migration 098): hygiene of every store */
   if (s0 === "d") return true;   /* v0.52: the Slack link to one delivery; viewDeliveryLink sends each role to the screen it may use */
   if (s0 === "buy") return m || r === "officer";   /* v0.49: the order list across every store; it is the officer's home, the owners open it from the menu */
   if (s0 === "daily") return m || r === "officer" || r === "lead";   /* v0.51 (migration 078): daily deliveries; the officer and the owners change them, a lead reads the own store */
@@ -180,6 +180,7 @@ let stSheet = null;
 const stCol = c => typeof papCol === "function" ? papCol(c) : "#94A3B8";
 function storeChip() {
   if (["lead", "crew"].includes(role())) return "";
+  if (/^#\/hygiene/.test(location.hash || "")) return "";   /* v0.68: that page shows every store, a chip "P99" beside "Dragon Crepe" misleads */
   const c = storeCfg();
   return `<button class="storechip" style="--c:${esc(stCol(c.rec))}" onclick="stSheet=true;render()" aria-label="Store: ${esc(c.rec)}. Tap to change"><i></i>${esc(c.rec)}</button>`;
 }
