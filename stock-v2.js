@@ -304,6 +304,35 @@ function skLoadOrder(id) { const o = (S.orders || []).find(x => x.id === id); if
   render(); }
 function skShort() { if (!rc.po) return []; const o = (S.orders || []).find(x => x.id === rc.po); if (!o) return [];
   return o.lines.map(l => { const it = Store.item(l.item); if (!it) return null; const want = skOrdToCount(it, l.qty, l.unit); if (want == null) return null; const got = rc.lines.filter(x => x.item === l.item).reduce((a, x) => a + x.qty, 0); return got < want ? { it, want, got } : null; }).filter(Boolean); }
+/* v0.71.0 (migration 099; Stefan, 20 Dec: "Add the same warning to Receive"): is a delivery of the same store, supplier, day and amount already in,
+   from the store or from the office? Asked once supplier and total are there, and again at Save. The phone's own records are looked at too, so it
+   also works offline for what this phone knows. A check that fails or takes over 4 seconds never stops a save. Editing is not asked. */
+const rcSameKey = () => JSON.stringify([skStore(), rc.kind, rc.supplier, rc.day || today(), parseFloat(rc.total), (rc.invoice || "").trim()]);
+const rcSameId = s => s.key + s.list.map(r => r.ref).join();
+const rcSameOpen = () => !!rc && !rc.edit && !!rc.same && rc.same.key === rcSameKey() && rc.same.list.length > 0 && rc.sameOk !== rcSameId(rc.same);
+const rcSameNum = t => String(t || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+async function rcSameCheck(again) {
+  const mine = rc; if (!rc || rc.edit || rc.kind === "pullout" || !rc.supplier || !(parseFloat(rc.total) > 0)) return;
+  const key = rcSameKey(); if (!again && (rc.sameAsked === key)) return; rc.sameAsked = key;
+  const day = rc.day || today(), total = Math.round(parseFloat(rc.total) * 100) / 100, inv = rcSameNum(rc.invoice);
+  const list = (S.receipts || []).filter(r => r.kind !== "pullout" && r.day === day && String(r.supplier || "").toLowerCase() === rc.supplier.toLowerCase() && Math.abs((+r.total || 0) - total) < 0.005 && !(inv && rcSameNum(r.invoice) && rcSameNum(r.invoice) !== inv))
+    .map(r => ({ ref: r.id, total: +r.total, invoice: r.invoice, pay_mode: r.pay_mode, by: r.by, at: null, what: (r.lines || []).map(l => (Store.item(l.item) || {}).name).filter(Boolean).join(", ") || r.description || "photo only", items: (r.lines || []).length > 0 }));
+  if (typeof sb !== "undefined" && sb.rpc && !(window.OS_LOADED && window.OS_LOADED.dev)) { try {
+    const r = await Promise.race([sb.rpc("os_same_entry", { p_store: skStore(), p_supplier: rc.supplier, p_day: day, p_amounts: [total], p_invoice: (rc.invoice || "").trim() || null, p_texts: null, p_client: "receive" }), new Promise(ok => setTimeout(() => ok({ error: "slow" }), 4000))]);
+    if (!r.error) (r.data || []).forEach(x => { const i = list.findIndex(l => l.ref === x.ref); if (i >= 0) list[i] = x; else list.push(x); }); } catch (e) { } }
+  if (rc !== mine || rcSameKey() !== key) return;
+  const none = !list.some(r => r.items); list.forEach(r => { r.needItems = none; }); rc.same = { key, list }; if (list.length && /^#\/receive/.test(location.hash)) render(); }
+function rcSameBox() {
+  if (!rcSameOpen()) return ""; const L = rc.same.list;
+  return `<div class="alert warn" id="rcsame"><b>Already entered?</b> ${esc(skStoreName())} has ${L.length === 1 ? "an entry" : L.length + " entries"} with the same supplier, day and amount:
+    ${sameEntryRows(L)}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm primary" onclick="rcSameYes()">Same one: do not save</button><button class="btn sm" onclick="rc.sameOk=rcSameId(rc.same);render()">No, another one</button></div></div>`; }
+function rcSameYes() { rc = null; toast("Not saved. The entry that is already in stays."); go("#/stock"); }
+async function rcSaveAsk() {
+  const mine = rc; if (!rc || rc.asking) return; if (rc.edit) return rcSave();
+  rc.asking = true; render(); await rcSameCheck(true); if (rc !== mine) return; rc.asking = false;
+  if (rcSameOpen()) { render(); const b = document.getElementById("rcsame"); if (b) b.scrollIntoView({ block: "center" }); return; }
+  rcSave(); }
 function viewReceive() {
   ylLoad(); if (typeof stdLoad === "function") stdLoad();   /* v0.51: daily deliveries (standing-v2.js) */
   if (!rc) rc = { kind: "delivery", supplier: "", lines: [], photo: null, amount: "", total: "", invoice: "", pay_mode: null, pay_source: "store_fund", po: null, location: role() === "walk" && !financeLogin() ? "STO" : skStore(), day: today(), edit: null };
@@ -339,7 +368,7 @@ function viewReceive() {
       ${it.expiry && rc.kind !== "pullout" ? `<div class="tiny" style="grid-column:1/-1;margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="${l.exp ? "band-ok" : "mut"}">Expires</span><input class="in" type="date" style="width:170px" aria-label="Expiry date of ${esc(it.name)}" value="${esc(l.exp || "")}" onchange="rc.lines[${i}].exp=this.value||null;render()"><span class="mut">from the label (optional)</span></div>` : ""}
 </div>`; }).join("");
   const priced = rc.lines.filter(l => l.price != null); const tot = skSum(priced.map(l => skAmt(l) != null ? skAmt(l) : l.price * l.qty)); const flags = priced.filter(l => { const lp = Store.lastPrice(l.item); return lp && Math.abs((l.price - lp.price) / lp.price) >= SK_PRICE_TOL; });
-  const short = skShort(); const totOk = rc.total !== "" && !isNaN(parseFloat(rc.total)) && parseFloat(rc.total) >= 0;
+  const short = skShort(); const totOk = rc.total !== "" && !isNaN(parseFloat(rc.total)) && parseFloat(rc.total) >= 0; rcSameCheck();
   const need = []; if (!rc.supplier) need.push(rc.kind === "pullout" ? "where from" : "supplier"); if (!rc.lines.length && (rc.kind !== "delivery" || !rc.photo || rc.edit)) need.push(rc.kind === "delivery" ? "at least one item, or the photo" : "at least one item"); if (rc.lines.some(l => !(skInv(l) > 0) && !(l.qty > 0))) need.push("invoice qty × inside each on every line"); else if (rc.lines.some(l => !(l.qty > 0))) need.push("what came on every line");
   if (!rc.edit && rc.lines.some(l => skInv(l) > 0 && !l.counted)) need.push("count every line and tick Counted");
   if (rc.lines.some(l => { const it = Store.item(l.item); return it && it.sizeUnknown && !(l.size > 0) && !l.noSize; })) need.push("the size from the label (or tick not printed)");
@@ -374,7 +403,8 @@ function viewReceive() {
         ${rc.pay_mode === "paid_now" ? `<div class="chips" style="margin-top:8px">${PAY_SOURCES.map(([k, l]) => `<button class="chip ${rc.pay_source === k ? "info" : ""}" onclick="rc.pay_source='${k}';render()">${l}</button>`).join("")}</div><div class="tiny mut" style="margin-top:4px">Who paid. It becomes an expense of that fund.</div>`
           : rc.pay_mode === "bill" ? `<div class="tiny mut" style="margin-top:4px">Goes into the ${esc(skRunLabel(today()))} run of ${esc(rc.supplier || "the supplier")}. Keep the paper with today's unpaid receipts.</div>` : ""}</div></section>
     ${rc.kind !== "pullout" && !(skReaderOn() && !rc.edit) ? `<div>${photoPick(rc.kind === "purchase" ? "Photo of the receipt (required)" : "Photo of the invoice or goods (required)", "rc.photo=id;render()", rc.photo)}${thumb(rc.photo, "big")}</div>` : ""}
-    <div class="bottom-act"><button class="btn primary full" ${need.length ? "disabled" : ""} onclick="rcSave()">${rc.lines.length ? `Save · ${rc.lines.length} line${rc.lines.length === 1 ? "" : "s"}` : rc.kind === "delivery" && rc.photo ? "Save · photo only" : "Save · 0 lines"}${totOk ? " · " + peso(parseFloat(rc.total)) : ""}</button></div>
+    ${rcSameBox()}
+    <div class="bottom-act"><button class="btn primary full" ${need.length || rc.asking || rcSameOpen() ? "disabled" : ""} onclick="rcSaveAsk()">${rc.asking ? "Checking…" : rc.lines.length ? `Save · ${rc.lines.length} line${rc.lines.length === 1 ? "" : "s"}` : rc.kind === "delivery" && rc.photo ? "Save · photo only" : "Save · 0 lines"}${totOk ? " · " + peso(parseFloat(rc.total)) : ""}</button></div>
     ${need.length ? `<div class="tiny mut" style="text-align:center">Needed: ${need.join(", ")}.</div>` : ""}${padHTML()}`, { back: rc.edit ? rc.back || "#/receive" : role() === "crew" ? "#/today" : "#/stock" });
 }
 /* v0.29 quick receipt: deliveries saved with only a photo wait here until the office types the items */

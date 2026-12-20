@@ -98,10 +98,11 @@ async function ofSameCheck(again) {
 }
 const ofSameDev = a => ((FD.data && FD.data.rows) || []).filter(r => r.kind === "spent" && r.store === a.p_store && r.day === a.p_day && a.p_amounts.includes(fdR(-r.amount)) && String(r.supplier || "").toLowerCase() === (a.p_supplier || "").toLowerCase()
   && (a.p_supplier || a.p_texts.includes(r.item)) && !(a.p_invoice && r.invoice && a.p_invoice !== r.invoice)).map(r => ({ ref: r.ref, total: -r.amount, invoice: r.invoice, pay_mode: "paid_now", at: r.at, by: r.by, what: r.item || r.what }));   /* the test page looks in its sample list */
+const sameEntryRows = L => L.map(r => `<div style="margin-top:6px;overflow-wrap:anywhere"><b>${fdP(+r.total)}</b> · ${esc(r.what || "no text")}<div class="tiny">${r.by ? "entered by " + esc(r.by) : "entered"}${r.at ? " · " + esc(new Date(r.at).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })) : ""} · ${r.pay_mode === "bill" ? "bill" : "paid now"} · ${r.invoice ? "no. " + esc(r.invoice) : "no number"}${r.items === false && r.needItems ? ` · <b>no items: the stock did not go up. Tell the office.</b>` : ""}</div></div>`).join("");   /* also used by Receive (stock-v2.js) */
 function ofSameBox() {
   const o = FD.one; if (!ofSameOpen()) return ""; const L = o.same.list;
   return `<div class="alert warn" style="margin-top:12px"><b>Already entered?</b> ${esc(ofStoreName(o.store))} has ${L.length === 1 ? "an entry" : L.length + " entries"} with the same ${o.supplier.trim() ? "supplier, " : ""}day and amount:
-    ${L.map(r => `<div style="margin-top:6px;overflow-wrap:anywhere"><b>${fdP(+r.total)}</b> · ${esc(r.what || "no text")}<div class="tiny">${r.by ? "entered by " + esc(r.by) : "entered"}${r.at ? " · " + esc(new Date(r.at).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })) : ""} · ${r.pay_mode === "bill" ? "bill" : "paid now"} · ${r.invoice ? "no. " + esc(r.invoice) : "no number"}</div></div>`).join("")}
+    ${sameEntryRows(L)}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm primary" onclick="ofSameYes()">Same one: do not save</button><button class="btn sm" onclick="FD.one.sameOk=ofSameId(FD.one.same);render()">No, another one</button></div></div>`;
 }
 function ofSameYes() { FD.one = null; toast("Not saved. The entry that is already in stays."); render(); window.scrollTo(0, 0); }
