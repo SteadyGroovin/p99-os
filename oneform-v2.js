@@ -81,7 +81,30 @@ function ofNeed() {
   if (ofNeedPhoto() && !o.photo) n.push(o.pay_mode === "bill" ? "a photo of the invoice" : "a photo of the receipt (₱500 and up)");
   return n;
 }
-function ofGo(i) { const o = FD.one; o.step = Math.max(0, Math.min(3, i)); o.add = null; o.err = ""; render(); window.scrollTo(0, 0); }
+function ofGo(i) { const o = FD.one; o.step = Math.max(0, Math.min(3, i)); o.add = null; o.err = ""; render(); window.scrollTo(0, 0); if (o.step === 3) ofSameCheck(); }
+/* v0.70.0 (migration 098_same_entry; Stefan, 20 Dec, after two double entries: "Build the warning"): before saving, the form asks whether the same store,
+   supplier, day and amount is already in, and shows that entry. "No, another one" lets it through; a check that fails never stops a save. */
+const ofSameKey = () => { const o = FD.one; return JSON.stringify([o.store, o.supplier.trim().toLowerCase(), o.day, o.invoice.trim(), !!o.vat, o.lines.map(l => [l.amt, l.type === "cost" ? ofCostText(l) : ""])]); };
+const ofSameOpen = () => { const o = FD.one, s = o.same; return !!s && s.key === ofSameKey() && s.list.length > 0 && o.sameOk !== ofSameId(s); };
+const ofSameId = s => s.key + s.list.map(r => r.ref).join();   /* "another one" counts for the entries that were shown, not for one that comes in later */
+async function ofSameCheck(again) {
+  const o = FD.one; if (!o || !o.lines.length) return; const key = ofSameKey(); if (!again && o.same && o.same.key === key) return;
+  const recs = ofRecords(null), args = { p_store: o.store, p_supplier: o.supplier.trim() || null, p_day: o.day, p_amounts: [...new Set([ofTotal(), ...recs.map(r => r.total)])], p_invoice: o.invoice.trim() || null,
+    p_texts: recs.filter(r => r.kind === "other").map(r => r.description), p_client: o.id };
+  let list = null;
+  if (fdDev()) list = ofSameDev(args); else { try { const r = await sb.rpc("os_same_entry", args); if (!r.error) list = r.data || []; } catch (e) { } }
+  if (FD.one !== o || !list || ofSameKey() !== key) return;
+  o.same = { key, list }; if (list.length && o.step === 3) render();
+}
+const ofSameDev = a => ((FD.data && FD.data.rows) || []).filter(r => r.kind === "spent" && r.store === a.p_store && r.day === a.p_day && a.p_amounts.includes(fdR(-r.amount)) && String(r.supplier || "").toLowerCase() === (a.p_supplier || "").toLowerCase()
+  && (a.p_supplier || a.p_texts.includes(r.item)) && !(a.p_invoice && r.invoice && a.p_invoice !== r.invoice)).map(r => ({ ref: r.ref, total: -r.amount, invoice: r.invoice, pay_mode: "paid_now", at: r.at, by: r.by, what: r.item || r.what }));   /* the test page looks in its sample list */
+function ofSameBox() {
+  const o = FD.one; if (!ofSameOpen()) return ""; const L = o.same.list;
+  return `<div class="alert warn" style="margin-top:12px"><b>Already entered?</b> ${esc(ofStoreName(o.store))} has ${L.length === 1 ? "an entry" : L.length + " entries"} with the same ${o.supplier.trim() ? "supplier, " : ""}day and amount:
+    ${L.map(r => `<div style="margin-top:6px;overflow-wrap:anywhere"><b>${fdP(+r.total)}</b> · ${esc(r.what || "no text")}<div class="tiny">${r.by ? "entered by " + esc(r.by) : "entered"}${r.at ? " · " + esc(new Date(r.at).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })) : ""} · ${r.pay_mode === "bill" ? "bill" : "paid now"} · ${r.invoice ? "no. " + esc(r.invoice) : "no number"}</div></div>`).join("")}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm primary" onclick="ofSameYes()">Same one: do not save</button><button class="btn sm" onclick="FD.one.sameOk=ofSameId(FD.one.same);render()">No, another one</button></div></div>`;
+}
+function ofSameYes() { FD.one = null; toast("Not saved. The entry that is already in stays."); render(); window.scrollTo(0, 0); }
 function ofFilter(q) {   /* the result list is redrawn alone, so the search box keeps the cursor */
   const el = document.getElementById("ofres"); if (!el) return; q = (q || "").trim().toLowerCase();
   const c = OF_ITEMS[FD.one.store] || {};
@@ -167,7 +190,8 @@ function viewOneForm() {
         ${o.vat ? `<tr><td>VAT</td><td>12% on top · ${fdP(ofVat())}</td></tr>` : ""}<tr><td>Payment</td><td>${o.pay_mode === "bill" ? "Bill (pay later)" : "Paid now from " + esc(fdPotName(o.pay_source))}</td></tr></tbody></table>
       ${mixed ? `<div class="tiny mut" style="margin-top:6px">The goods and each cost are kept as their own line in the lists, with the same supplier and photo.</div>` : ""}
       ${o.err ? `<div class="alert bad" style="margin-top:10px">${esc(o.err)}</div>` : ""}
-      <button class="btn primary full" style="margin-top:12px" ${need.length || o.busy ? "disabled" : ""} onclick="ofSave()">${o.busy ? "Saving…" : "Save · " + fdP(ofTotal())}</button>
+      ${ofSameBox()}
+      <button class="btn primary full" style="margin-top:12px" ${need.length || o.busy || ofSameOpen() ? "disabled" : ""} onclick="ofSave()">${o.busy ? "Saving…" : "Save · " + fdP(ofTotal())}</button>
       ${need.length ? `<div class="tiny mut" style="margin-top:6px">Still needed: ${need.join(", ")}.</div>` : ""}</section>`; }
   const nav = `<div class="of-nav">${st > 0 ? `<button class="btn ghost" onclick="ofGo(${st - 1})">Back</button>` : `<button class="btn ghost" onclick="FD.one=null;render()">Cancel</button>`}${st < 3 ? `<button class="btn primary" ${ofStepOk(st) ? "" : "disabled"} onclick="ofGo(${st + 1})">Next: ${OF_STEPS[st + 1]}</button>` : ""}</div>`;
   return shell(o.pay_mode === "bill" ? "New bill" : "New expense", ofStoreName(o.store), OF_CSS + (dev ? `<div class="alert info">Test page: sample items, nothing is saved to the real app.</div>` : "") + strip + body + nav, { back: typeof spOff === "function" && spOff() ? "#/spend" : "#/fund" });
@@ -191,6 +215,8 @@ async function ofSave() {
   const o = FD.one; if (ofNeed().length || o.busy) return;
   if (!o.day || o.day > today()) return toast("Pick the day.");
   o.busy = true; o.err = ""; render();
+  await ofSameCheck(true); if (FD.one !== o) return;   /* asked again at Save: somebody may have entered it meanwhile */
+  if (ofSameOpen()) { o.busy = false; render(); return; }
   const total = ofTotal(), text = o.lines.map(ofLineText).join(", "), sup = o.supplier.trim(), dev = fdDev();
   const photo = await fdPhotoPath(o.photo);
   if (!dev && ofNeedPhoto() && !photo) { o.busy = false; o.err = "The photo did not upload. Check the connection and tap Save again."; render(); return; }
