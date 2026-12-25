@@ -18,7 +18,7 @@ const officerLogin = () => window.DB_ROLE === "officer";   /* v0.23 (migration 0
 /* v0.19.6 (Stefan: "consider improving the list order"): groups follow the day and the flow of money — what comes in (Till), what is on the shelf,
    what is bought (order → approve → bills), the money, the team; the catalogue is set up once and sits last. Settings are behind the account button only. */
 const MODULES = [
-  ["sales", "Sales", "#/sales", "cash", "Till"], ["cash", "Cash count", "#/cash", "cash", "Till"], ["walk", "Morning run", "#/walk", "sun", "Till"],
+  ["sales", "Sales", "#/sales", "cash", "Till"], ["cash", "Cash count", "#/cash", "cash", "Till"], ["walk", "Morning run", "#/walk", "sun", "Till"], ["columnar", "Columnar book", "#/columnar", "cash", "Till"],
   ["stock", "Stock", "#/stock", "grid", "Inventory"], ["count", "Count", "#/count", "grid", "Inventory"], ["receive", "Receive", "#/receive", "box", "Inventory"], ["transfers", "Pull-outs", "#/transfers", "box", "Inventory"], ["variance", "Variance", "#/variance", "grid", "Inventory"], ["yield", "Yield", "#/yield", "grid", "Inventory"], ["records", "Records", "#/records", "list", "Inventory"], ["minimums", "Minimums", "#/minimums", "grid", "Inventory"],
   ["buy", "Buy", "#/buy", "coins", "Buying"], ["daily", "Daily", "#/daily", "box", "Buying"], ["order", "Order", "#/order", "coins", "Buying"], ["approve", "Approve", "#/approve", "check", "Buying"], ["bills", "Bills", "#/bills", "coins", "Buying"], ["payables", "Payables", "#/payables", "coins", "Buying"], ["purchases", "Purchases", "#/purchases", "coins", "Buying"], ["suppliers", "Suppliers", "#/suppliers", "coins", "Buying"],
   ["overview", "Overview", "#/overview", "finance", "Money"], ["fund", "Office cash", "#/fund", "finance", "Money"], ["spend", "Expense", "#/spend", "coins", "Money"], ["money", "Store funds", "#/money", "finance", "Money"], ["finance", "P&L", "#/finance", "finance", "Money"], ["books", "Month close", "#/books", "finance", "Money"], ["accounts", "Accounts", "#/accounts", "finance", "Money"],
@@ -53,7 +53,7 @@ function canOpen(s0) {
   /* v0.22 (Stefan, 15 Nov, Burger Kong access for Cath): the store lead sees tasks, inventory (stock, count, receive) and ordering for her own store */
   /* v0.23 (Stefan, 15 Nov: Hannah gets inventory, buying and the team): every store and D'Mall Storage, the all-stores stock, Papers. v0.23.2 (16 Nov): plus the morning run and the cash count (migration 040). Not sales, funds, bills, approving or roles. v0.23.3 (16 Nov, migration 043): plus recipes */
   if (r === "owner") return ["", "overview", "hygiene", "more", "settings", "who", "password", "modules"].includes(s0);   /* v0.37 (migration 062): Mike watches, one read-only page */
-  if (s0 === "overview" || s0 === "hygiene") return m;   /* v0.68 (migration 098): hygiene of every store */
+  if (s0 === "overview" || s0 === "hygiene" || s0 === "columnar") return m;   /* v0.68 (migration 098): hygiene of every store */
   if (s0 === "d") return true;   /* v0.52: the Slack link to one delivery; viewDeliveryLink sends each role to the screen it may use */
   if (s0 === "buy") return m || r === "officer";   /* v0.49: the order list across every store; it is the officer's home, the owners open it from the menu */
   if (s0 === "daily") return m || r === "officer" || r === "lead";   /* v0.51 (migration 078): daily deliveries; the officer and the owners change them, a lead reads the own store */
@@ -180,7 +180,7 @@ let stSheet = null;
 const stCol = c => typeof papCol === "function" ? papCol(c) : "#94A3B8";
 function storeChip() {
   if (["lead", "crew"].includes(role())) return "";
-  if (/^#\/hygiene/.test(location.hash || "")) return "";   /* v0.68: that page shows every store, a chip "P99" beside "Dragon Crepe" misleads */
+  if (/^#\/(hygiene|columnar)/.test(location.hash || "")) return "";   /* v0.68: that page shows every store, a chip "P99" beside "Dragon Crepe" misleads */
   const c = storeCfg();
   return `<button class="storechip" style="--c:${esc(stCol(c.rec))}" onclick="stSheet=true;render()" aria-label="Store: ${esc(c.rec)}. Tap to change"><i></i>${esc(c.rec)}</button>`;
 }

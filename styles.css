@@ -727,3 +727,9 @@ h2 + .hsrow{border-top:0} .hsnm{display:grid; min-width:0; overflow-wrap:anywher
 .hstop{display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px} .hstop .big{font-family:var(--fd); font-size:32px; line-height:40px; font-weight:600}
 .hsp{border-top:1px solid var(--line); padding:10px 0; overflow-wrap:anywhere} h2 + .hsp{border-top:0} .hsph{display:flex; justify-content:space-between; align-items:center; gap:8px}
 @media (min-width:700px){ .hsrow{grid-template-columns:minmax(0,1fr) 160px 70px} .hstop + .hsln{max-width:640px} }
+
+/* v0.72 Columnar book, every store (columnar-v2.js) */
+.cbkrow{display:grid; grid-template-columns:minmax(0,1fr) 76px 86px; gap:8px; align-items:center; width:100%; min-height:56px; padding:8px 0; background:none; border:0; border-top:1px solid var(--line); text-align:right; color:inherit; font:inherit}
+.cbkrow > :first-child{text-align:left} .cbkrow.cbkhd{min-height:0; border-top:0; align-items:end} .cbknm{display:grid; min-width:0; overflow-wrap:anywhere} div.cbkrow:last-child{border-top:2px solid var(--ink)}
+.cbkd{display:flex; align-items:center; gap:8px; min-height:40px; border-top:1px solid var(--line)} .cbkd > :first-child{flex:1}
+@media (min-width:700px){ .cbkrow{grid-template-columns:minmax(0,1fr) 140px 140px} }
