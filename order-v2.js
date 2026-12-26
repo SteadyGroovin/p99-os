@@ -83,10 +83,10 @@ function odSend(sup) {
 
 /* v0.23.5 (Stefan, 16 Nov: "I should also be able to delete orders"; migration 044): owners delete an order outright.
    A delivery recorded against it stays; only the link goes. An order still in the outbox is dropped before it is sent. */
-function odDelBtn(o) { return role() === "master" ? `<div class="right"><button class="btn ghost danger sm" onclick="odDelete('${esc(o.id)}')" aria-label="Delete this order">Delete</button></div>` : ""; }
+function odDelBtn(o) { return role() === "master" ? `<div class="right"><button class="btn ghost danger sm" data-hold="Hold the button to delete" onclick="odDelete('${esc(o.id)}')" aria-label="Delete this order">Delete</button></div>` : ""; }
 async function odDelete(id) {
   const o = (S.orders || []).find(x => x.id === id); if (!o) return;
-  if (!confirm(`Delete the order to ${o.supplier} from ${dayName(o.day)}? This cannot be undone.`)) return;
+  if (!sure(`Delete the order to ${o.supplier} from ${dayName(o.day)}? This cannot be undone.`)) return;
   if (typeof Sync !== "undefined" && Sync.outbox) { Sync.outbox = Sync.outbox.filter(x => !(["po", "po_approve"].includes(x.kind) && x.rec && x.rec.id === id)); try { Sync.put(Sync.K.outbox, Sync.outbox); } catch (e) { } }
   if (!(window.OS_LOADED && window.OS_LOADED.dev) && typeof sb !== "undefined") {
     const r = await sb.rpc("os_delete_order", { p_id: id }); if (r.error) return toast("Not deleted: " + r.error.message);
@@ -105,7 +105,7 @@ function viewApprove() {
       <div class="list">${o.lines.map(l => { const it = Store.item(l.item) || { name: l.item }; const rr = REORDER.find(r => r.item === l.item); const left = rr ? odLeft(rr) : null;
         return `<div class="row"><div class="main"><div class="name">${fmt(l.qty)} ${esc(l.unit || "")} ${esc(it.name)}</div><div class="meta">${left != null ? `${odQ(left)} ${esc(it.unit)} left` : "no count"}${rr && rr.cover != null ? ` · ${odQ(rr.cover)} days of cover` : ""}${l.price != null ? ` · about ${peso(l.price * l.qty)}` : ""}</div></div></div>`; }).join("")}</div>
       ${est ? `<div class="small" style="margin-top:6px">Estimate <b>${peso(est)}</b> from the last prices.</div>` : ""}
-      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn primary" style="flex:1" onclick="apDecide('${o.id}','approve')">Approve</button><button class="btn ghost danger" onclick="apDecide('${o.id}','reject')">Reject</button><button class="btn ghost danger" onclick="odDelete('${o.id}')">Delete</button></div></section>`; }).join("");
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn primary" style="flex:1" onclick="apDecide('${o.id}','approve')">Approve</button><button class="btn ghost danger" onclick="apDecide('${o.id}','reject')">Reject</button><button class="btn ghost danger" data-hold="Hold the button to delete" onclick="odDelete('${o.id}')">Delete</button></div></section>`; }).join("");
   return shell("Approve", open.length ? `${open.length} waiting` : "nothing waiting", list || `<section class="card"><div class="mut">No order is waiting for approval.</div></section>`, { back: "#/today" });
 }
 function apDecide(id, decision) {

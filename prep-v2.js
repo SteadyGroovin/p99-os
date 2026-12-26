@@ -42,7 +42,7 @@ function btSave() {
     BT.saveErr = null; BT.pick = null; BT.n = ""; BT.cid = null; toast(`Saved: ${made} ${r.name}`); btLoad(true); render(); });
 }
 function btDel(id) {
-  const x = (BT.data.runs || []).find(y => y.id === id); if (!x || BT.busy || !confirm(`Delete ${x.name}, ${btTime(x.at)}? The stock goes back to before.`)) return;
+  const x = (BT.data.runs || []).find(y => y.id === id); if (!x || BT.busy || !sure(`Delete ${x.name}, ${btTime(x.at)}? The stock goes back to before.`)) return;
   BT.busy = true; sb.rpc("os_prep_delete", { p_id: id }).then(({ error }) => ({ error }), e => ({ error: e })).then(({ error }) => { BT.busy = false; toast(error ? "Not deleted: " + (error.message || "no internet") : "Deleted"); btLoad(true); render(); });
 }
 function viewBatches() {
@@ -62,5 +62,5 @@ function viewBatches() {
   const all = role() === "master" || role() === "officer", days = [...new Set(D.runs.map(x => x.day))];
   return shell("Batches", esc(sub), `<div class="alert info">Enter a batch right after you make it, and before you count.</div>
     <section class="card"><h2>What did you make?</h2><div class="list">${D.recipes.map(x => `<button class="row tap" onclick="btPick('${x.id}')"><div class="main"><div class="name">${esc(x.name)}</div><div class="meta">${btPieces(x) ? "by the piece" : x.yield ? `1 full recipe = ${esc(btQty(x.yield, x.unit))}` : esc(x.lines.map(l => l.name).slice(0, 2).join(", "))}</div></div><span class="chev">${ic("chevron-right")}</span></button>`).join("")}</div></section>
-    <section class="card"><h2>Made <span class="tiny mut">last 14 days</span></h2>${D.runs.length ? days.map(d => `<div class="txday">${esc(dayName(d))}</div><div class="list">${D.runs.filter(x => x.day === d).map(x => `<div class="row"><div class="main"><div class="name">${esc(x.name)}</div><div class="meta">${btTime(x.at)}${x.by ? " · " + esc(x.by) : ""}</div></div><b class="num">${x.made ? esc(btQty(x.made, x.unit)) : fmt(+x.batches) + " ×"}</b>${all || d === D.day ? `<button class="btn sm" aria-label="Delete ${esc(x.name)}" onclick="btDel('${x.id}')">Delete</button>` : ""}</div>`).join("")}</div>`).join("") : `<div class="mut small">Nothing entered yet.</div>`}</section>`, { back: "#/stock" });
+    <section class="card"><h2>Made <span class="tiny mut">last 14 days</span></h2>${D.runs.length ? days.map(d => `<div class="txday">${esc(dayName(d))}</div><div class="list">${D.runs.filter(x => x.day === d).map(x => `<div class="row"><div class="main"><div class="name">${esc(x.name)}</div><div class="meta">${btTime(x.at)}${x.by ? " · " + esc(x.by) : ""}</div></div><b class="num">${x.made ? esc(btQty(x.made, x.unit)) : fmt(+x.batches) + " ×"}</b>${all || d === D.day ? `<button class="btn sm" data-hold="Hold the button to delete" aria-label="Delete ${esc(x.name)}" onclick="btDel('${x.id}')">Delete</button>` : ""}</div>`).join("")}</div>`).join("") : `<div class="mut small">Nothing entered yet.</div>`}</section>`, { back: "#/stock" });
 }

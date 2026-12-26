@@ -736,3 +736,15 @@ h2 + .hsrow{border-top:0} .hsnm{display:grid; min-width:0; overflow-wrap:anywher
 /* v0.73.0: Batches (prep-v2.js) */
 .btf{display:grid; gap:14px} .btsteps{display:grid; grid-template-columns:repeat(auto-fit,minmax(68px,1fr)); gap:8px} .btstep{display:grid; gap:2px; height:auto; min-height:56px; padding:8px 4px; place-items:center}
 .btstep.on{background:var(--p99-soft); border-color:var(--p99); color:var(--p99-deep)} .btmade{display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:8px} .btmade b{font-size:26px}
+/* v0.74.0: hold to delete, saving bar, loading lines, gliding choice (motion-v2.js) */
+[data-hold]{position:relative; overflow:hidden; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:manipulation}
+[data-hold]::before{content:""; position:absolute; inset:0; background:var(--bad-dot); opacity:.32; transform:scaleX(0); transform-origin:left; transition:transform .15s ease-out; pointer-events:none}
+[data-hold].holding::before{transform:scaleX(1); transition:transform .9s linear}
+.btn.busy{position:relative; overflow:hidden; opacity:.85} .btn.busy::after{content:""; position:absolute; left:0; bottom:0; height:4px; width:40%; background:currentColor; border-radius:4px; animation:mobar 1s ease-in-out infinite alternate}
+@keyframes mobar{from{transform:translateX(0)} to{transform:translateX(150%)}}
+.skl{text-align:left !important} .skl::after{content:""; display:block; height:76px; margin-top:12px; border-radius:8px; background:repeating-linear-gradient(to bottom, var(--n100) 0 16px, transparent 16px 30px); animation:mopulse 1s ease-in-out infinite alternate}
+span.skl::after{display:none}
+@keyframes mopulse{from{opacity:1} to{opacity:.45}}
+.seg,.tabs3,.btsteps{position:relative} .glide{position:absolute; left:0; top:0; pointer-events:none; z-index:1; border:2px solid var(--p99); border-radius:var(--r-ctl); background:var(--p99); background:color-mix(in srgb, var(--p99) 18%, transparent)}
+.tabs3 .glide{border:0; border-radius:0; background:none; border-bottom:3px solid var(--p99)}
+@media (prefers-reduced-motion:reduce){ .btn.busy::after,.skl::after{animation:none} .btn.busy::after{width:100%} [data-hold]::before{transition:none} }

@@ -835,7 +835,7 @@ function viewCountSheet(placeId) {
     <div class="tiny mut">Walk the places in this order and type what you see. Same item in two spots: type 6, tap +, type 4. Empty box = not counted. Saved on this tablet as you type; send at the end.</div>
     ${body}
     <div class="bottom-act"><button class="btn primary full cksend" ${c ? "" : "disabled"} onclick="go('#/count/summary')">Review and send · ${c}</button></div>
-    <button class="btn ghost full danger" onclick="if(confirm('Throw away this count?')){S.draft=null;save();go('#/count')}">Discard count</button>`, { back: ckBack() });
+    <button class="btn ghost full danger" data-hold="Hold the button to discard the count" onclick="if(sure('Throw away this count?')){S.draft=null;save();go('#/count')}">Hold to discard the count</button>`, { back: ckBack() });
 }
 function ckRecount(id) { const it = Store.item(id), pl = it ? ckPlaceOf(it) : ""; go('#/count' + (pl ? '/' + encodeURIComponent(pl) : "")); setTimeout(() => {
   const el = document.querySelector(`input.ckin[data-id="${CSS.escape(id)}"]`); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); el.select(); } }, 30); }

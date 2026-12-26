@@ -150,7 +150,7 @@ function viewCount_v1() {
     <div class="seg"><button class="btn ${countScope === "nightly" ? "on" : ""}" onclick="countScope='nightly';render()">Short list (nightly)</button><button class="btn ${countScope === "all" ? "on" : ""}" onclick="countScope='all';render()">Everything (Sunday)</button></div>
     <div class="list">${rows}</div>
     <div class="bottom-act"><button class="btn primary full" ${done ? "" : "disabled"} onclick="go('#/count/summary')">Review and send · ${done} of ${scoped.length}</button></div>
-    <button class="btn ghost full danger" onclick="if(confirm('Throw away this count?')){S.draft=null;save();render()}">Discard count</button>`, { back: canManage() ? "#/stock" : "#/today" });
+    <button class="btn ghost full danger" data-hold="Hold the button to discard the count" onclick="if(sure('Throw away this count?')){S.draft=null;save();render()}">Hold to discard the count</button>`, { back: canManage() ? "#/stock" : "#/today" });
 }
 function qtyText(it, packs, loose) { const parts = []; if (packs) parts.push(`${fmt(packs)} ${it.packUnit}`); if (loose || !packs) parts.push(`${fmt(loose || 0)} ${it.unit}`); return parts.join(" + "); }
 function viewCountPlace_v1(placeId) {
