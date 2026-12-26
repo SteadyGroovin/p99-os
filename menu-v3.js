@@ -4,7 +4,7 @@
    A merged page = several old pages under one menu entry, with a tab row on top. Who may open what stays with canOpen(): a tab a login may not open is not drawn. */
 const MENU3 = [   /* entry id, label, group, pages (route, tab label) */
   ["sales", "Sales", "Sales", [["sales"]]], ["walk", "Morning run", "Sales", [["walk"]]], ["columnar", "Columnar book", "Sales", [["columnar"]]],
-  ["stock", "Stock", "Inventory", [["stock"]]], ["count", "Count", "Inventory", [["count"]]], ["receive", "Receive", "Inventory", [["receive"]]], ["transfers", "Pull-outs", "Inventory", [["transfers"]]], ["variance", "Variance", "Inventory", [["variance"]]], ["records", "History", "Inventory", [["records"]]],
+  ["stock", "Stock", "Inventory", [["stock"]]], ["count", "Count", "Inventory", [["count"]]], ["receive", "Receive", "Inventory", [["receive"]]], ["batches", "Batches", "Inventory", [["batches"]]], ["transfers", "Pull-outs", "Inventory", [["transfers"]]], ["variance", "Variance", "Inventory", [["variance"]]], ["records", "History", "Inventory", [["records"]]],
   ["order", "Order", "Buying", [["buy", "All stores"], ["order", "This store"], ["daily", "Daily"], ["approve", "Approve"]]], ["suppliers", "Suppliers", "Buying", [["suppliers"]]],
   ["overview", "Overview", "Money", [["overview"]]], ["spend", "Expenses", "Money", [["spend", "All"], ["purchases", "This store"]]], ["bills", "Bills", "Money", [["bills", "Bills"], ["payables", "Payables"]]], ["fund", "Cash", "Money", [["fund", "Office cash"], ["money", "Who is owed"]]], ["finance", "P&L", "Money", [["finance"]]], ["books", "Month close", "Money", [["books"]]],
   ["tasks", "Tasks", "Team", [["tasks", "Tasks"], ["questions", "Questions"], ["report", "Tickets"]]], ["hygiene", "Hygiene", "Team", [["hygiene"]]],

@@ -453,6 +453,7 @@ function render() {
   else switch (seg[0]) {
     case "sales": html = viewSales(); break;
     case "count": html = seg[1] === "summary" ? viewCountSummary() : seg[1] === "sheet" ? viewCountSheet(null) : seg[1] ? viewCountSheet(seg[1]) : viewCount(); break;   /* v0.45: the count sheet (Hannah, 9 Dec) */
+    case "batches": html = viewBatches(); break;   /* v0.73 (migration 101): kitchen batches (prep-v2.js) */
     case "yield": html = viewYield(); break;   /* v0.45 (migration 071): fruit and veg yield */
     case "stock": html = viewStock(); break;
     case "buy": html = viewBuy(); break;   /* v0.49: the purchaser's home, every store (buy-v2.js) */

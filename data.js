@@ -260,7 +260,8 @@ const Store = {
   soldOn(itemId, day) { const it = this.item(itemId); const d = SALES_HISTORY.days[day]; if (!it || !it.pos || !d) return null; const r = d.items.find(x => x[1] === it.pos); return r ? r[2] : 0; },
   soldSince(itemId, day) { const it = this.item(itemId); if (!it || !it.pos) return null; let s = 0; Object.keys(SALES_HISTORY.days).forEach(d => { if (d > day) { const r = SALES_HISTORY.days[d].items.find(x => x[1] === it.pos); if (r) s += r[2]; } }); return s; },
   salesThrough() { return Object.keys(SALES_HISTORY.days).sort().pop(); },
-  expected(itemId) { const lc = this.lastCount(itemId); if (!lc) return null; const rec = this.receivedSince(itemId, lc.calcDay || lc.day) + this.movedSince(itemId, lc.calcDay || lc.day); const sold = this.soldSince(itemId, lc.calcDay || lc.day); return { base: lc, received: rec, sold, value: sold === null ? null : lc.qty + rec - sold, db: sold === null ? this.dbStock(itemId) : null }; },
+  expected(itemId) { const lc = this.lastCount(itemId); if (!lc) return null; const rec = this.receivedSince(itemId, lc.calcDay || lc.day) + this.movedSince(itemId, lc.calcDay || lc.day); const sold = this.soldSince(itemId, lc.calcDay || lc.day) ?? (typeof curStore === "function" && curStore() === "STO" ? 0 : null);   /* v0.73.0: nothing is sold in D'Mall Storage, so last count + deliveries − pull-outs is exact and every count there gets a variance */
+    return { base: lc, received: rec, sold, value: sold === null ? null : lc.qty + rec - sold, db: sold === null ? this.dbStock(itemId) : null }; },
   /* v0.49 (Stefan, 13 Dec: "Yes, show it"): an item the till does not sell 1:1 shows the database figure (v_reorder.expected = v_stock_position:
      last count + deliveries + pull-outs + prep made − prep used − waste − recipe use), in count units. Shown only: counts still compare against
      nothing for these items, so no recount alert rests on a recipe estimate. */

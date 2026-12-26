@@ -733,3 +733,6 @@ h2 + .hsrow{border-top:0} .hsnm{display:grid; min-width:0; overflow-wrap:anywher
 .cbkrow > :first-child{text-align:left} .cbkrow.cbkhd{min-height:0; border-top:0; align-items:end} .cbknm{display:grid; min-width:0; overflow-wrap:anywhere} div.cbkrow:last-child{border-top:2px solid var(--ink)}
 .cbkd{display:flex; align-items:center; gap:8px; min-height:40px; border-top:1px solid var(--line)} .cbkd > :first-child{flex:1}
 @media (min-width:700px){ .cbkrow{grid-template-columns:minmax(0,1fr) 140px 140px} }
+/* v0.73.0: Batches (prep-v2.js) */
+.btf{display:grid; gap:14px} .btsteps{display:grid; grid-template-columns:repeat(auto-fit,minmax(68px,1fr)); gap:8px} .btstep{display:grid; gap:2px; height:auto; min-height:56px; padding:8px 4px; place-items:center}
+.btstep.on{background:var(--p99-soft); border-color:var(--p99); color:var(--p99-deep)} .btmade{display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:8px} .btmade b{font-size:26px}
