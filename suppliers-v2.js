@@ -9,7 +9,7 @@ const supEnc = s => encodeURIComponent(s);
 let supNew = null, supEdit = null, locNew = null;
 
 /* ---------- one-shot edits, sent through the outbox (sync.js: collection "edits") ---------- */
-function supQueue(kind, rec) { S.edits = S.edits || []; S.edits.push({ id: kind + "-" + Date.now(), kind, rec, synced: false }); save(); }
+function supQueue(kind, rec) { S.edits = S.edits || []; S.edits.push({ id: kind + "-" + Date.now(), kind, rec, store: curStore(), synced: false }); save(); }
 function supAddLocal(name, phone, offers) {
   if (!SUPPLIERS.includes(name)) SUPPLIERS.push(name);
   SUPPLIER_INFO[name] = Object.assign({ name, confirmed: false }, SUPPLIER_INFO[name] || {}, phone ? { phone } : {}, offers ? { offers } : {});

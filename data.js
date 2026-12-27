@@ -246,7 +246,8 @@ const Store = {
     return this._s;
   },
   save() { try { localStorage.setItem(this.key, JSON.stringify(this._s)); } catch (e) { toast("Storage full on this device — oldest photos dropped"); this.prunePhotos(8); try { localStorage.setItem(this.key, JSON.stringify(this._s)); } catch (e2) {} } },
-  prunePhotos(n) { const ids = Object.keys(this._s.photos); ids.slice(0, Math.max(0, ids.length - n)).forEach(id => delete this._s.photos[id]); },
+  prunePhotos(n) { const ph = this._s.photos, up = typeof Sync !== "undefined" && Sync.on ? Sync.photos : null, ids = Object.keys(ph).filter(id => /^data:/.test(ph[id]) && (!up || up[id]));   /* v0.74.1: a photo not yet uploaded stays on the phone */
+    ids.slice(0, Math.max(0, ids.length - n)).forEach(id => delete ph[id]); },
   reset() { localStorage.removeItem(this.key); this._s = null; },
   item(id) { return ITEMS.find(i => i.id === id); },
   person(id) { return PEOPLE.find(p => p.id === id) || ((this._s && this._s.people) || []).find(p => p.id === id); },   /* people from tasks_load (other venues) after the local list */

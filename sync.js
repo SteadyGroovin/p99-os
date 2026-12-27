@@ -11,7 +11,7 @@ const Sync = {
   on: false, outbox: [], snap: {}, photos: {}, busy: false, err: null, lastOk: null, lastLoad: null, failed: {},
   K: { outbox: "p99os_outbox", snap: "p99os_synced", photos: "p99os_photo_paths" },
   get(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } },
-  put(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
+  put(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { try { Store.prunePhotos(4); (this.persist || Store.save).call(Store); localStorage.setItem(k, JSON.stringify(v)); } catch (e2) { } } },   /* v0.74.1: storage full → photos go first, the queue stays */
 
   /* ---------- boot: the database is the record ---------- */
   init(L) {
@@ -34,16 +34,20 @@ const Sync = {
       st.transfers = arr("transfer", L.transfers, r => { r.photo = regPhoto(r.photo_path); r.lines.forEach(l => { if (l.released != null) l.released = +l.released; if (l.received != null) l.received = +l.received; }); });
       st.orders = arr("po", L.orders, r => { r.lines.forEach(l => { l.qty = +l.qty; }); });
       st.moves = arr("money_move", L.moves, r => { r.amount = +r.amount; });   /* v0.15: money moved between people and funds */
-      st.approvals = (st.approvals || []).filter(a => !a.synced); st.billPaid = (st.billPaid || []).filter(a => !a.synced); st.sizeDecisions = (st.sizeDecisions || []).filter(a => !a.synced); st.edits = (st.edits || []).filter(a => !a.synced);
+      /* v0.74.1 (27 Dec): one-shot records live only as long as they wait in the outbox. Before, a saved recipe edit stayed "not synced" on the phone and was sent again at every start, to whichever store was open (176 refusals on 26 Dec) */
+      const waits = kind => a => !a.synced && !!pending[(kind || a.kind) + ":" + a.id];
+      st.approvals = (st.approvals || []).filter(waits("po_approve")); st.billPaid = (st.billPaid || []).filter(waits("bill_paid")); st.sizeDecisions = (st.sizeDecisions || []).filter(waits("pack_size")); st.edits = (st.edits || []).filter(waits());
       if (typeof dbRefresh === "function") dbRefresh(L);
       st.locations = L.locations || []; st.held = (L.held || []).map(h => ({ location: h.location, item: h.item, on_hand: +h.on_hand, count_units: h.count_units == null ? null : +h.count_units }));
       /* v0.10.0: no more re-seeding the HR list into an empty table — a store login that sees no tasks would have re-created them */
       this.snapAll(); this.lastLoad = new Date(); Store.save();
       this.fetchPhotos();
     } else { const st = Store.load(); st.transfers = st.transfers || []; st.locations = st.locations || [{ code: "P99", name: "Pizza 99", kind: "store" }, { code: "STO", name: "D'Mall Storage", kind: "storage" }, { code: "DC", name: "Dragon Crepe", kind: "store" }, { code: "MCC", name: "My Crepes Cafe", kind: "store" }, { code: "MCBC", name: "My Crepes Beach Club", kind: "store" }, { code: "BK", name: "Burger Kong", kind: "store" }]; st.held = st.held || []; }
-    const orig = Store.save.bind(Store); Store.save = () => { orig(); if (Sync.on) Sync.collect(); };
-    window.addEventListener("online", () => this.flush());
-    setInterval(() => { if (this.outbox.length && !this.busy) this.flush(); }, 45000);
+    if (!this.persist) {   /* once: a refresh (reload) runs init again */
+      const orig = this.persist = Store.save.bind(Store); Store.save = () => { orig(); if (Sync.on) Sync.collect(); };
+      window.addEventListener("online", () => this.flush());
+      setInterval(() => { if (this.outbox.length && !this.busy) this.flush(); }, 45000);
+    }
     this.collect();
   },
   local(iso) { if (!iso) return iso; const d = new Date(iso); if (isNaN(d)) return iso; const p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; },
@@ -82,14 +86,14 @@ const Sync = {
     (st.approvals || []).forEach(r => { if (!r.synced) fn("po_approve", r); });          /* one-shot: dropped once the database has it */
     (st.billPaid || []).forEach(r => { if (!r.synced) fn("bill_paid", r); });
     (st.sizeDecisions || []).forEach(r => { if (!r.synced) fn("pack_size", r); });   /* v0.13 */
-    (st.edits || []).forEach(r => { if (!r.synced) fn(r.kind, r); });                 /* v0.14: suppliers and stores */
+    (st.edits || []).forEach(r => { if (!r.synced && !r.refused) fn(r.kind, r); });                 /* v0.14: suppliers and stores */
   },
   snapAll() { this.snap = {}; this.each((k, r) => { if (r.synced !== false) this.snap[k + ":" + r.id] = JSON.stringify(this.payload(k, r)); }); this.put(this.K.snap, this.snap); },
   /* after every save: anything whose server shape differs from the last synced shape goes to the outbox */
   collect() {
     let n = 0;
     this.each((kind, r) => { const key = kind + ":" + r.id, j = JSON.stringify(this.payload(kind, r)); if (this.snap[key] === j) return;
-      const i = this.outbox.findIndex(o => o.kind === kind && o.rec.id === r.id); const entry = { kind, rec: JSON.parse(j), at: Date.now() };
+      const i = this.outbox.findIndex(o => o.kind === kind && o.rec.id === r.id); const entry = { kind, rec: JSON.parse(j), at: Date.now(), store: (EDIT_KINDS.includes(kind) && r.store) || (i >= 0 && this.outbox[i].store) || curStore() };   /* v0.74.1: the store it was typed in, not the store open when it is sent */
       if (i >= 0) this.outbox[i] = entry; else this.outbox.push(entry); n++; });
     if (n) { this.put(this.K.outbox, this.outbox); this.flush(); }
   },
@@ -98,15 +102,18 @@ const Sync = {
     try {
       while (this.outbox.length) {
         const o = this.outbox[0]; let res;
-        try { res = await sb.rpc("os_submit", { p: { kind: o.kind, rec: o.rec, store: curStore() } }); } catch (e) { res = { error: e }; }
+        try { res = await sb.rpc("os_submit", { p: { kind: o.kind, rec: o.rec, store: o.store || curStore() } }); } catch (e) { res = { error: e }; }
         if (res.error) { const msg = res.error.message || String(res.error); const net = /fetch|network|timed? ?out|load failed/i.test(msg);
           this.err = msg; if (net) break;                                             /* offline: keep everything, try again later */
-          this.failed[o.kind + ":" + o.rec.id] = msg; this.outbox.shift(); continue; /* the server refused this one: drop it from the queue, keep the reason */
+          this.failed[o.kind + ":" + o.rec.id] = msg; this.outbox.shift(); this.put(this.K.outbox, this.outbox);
+          if (EDIT_KINDS.includes(o.kind)) { const e = (Store.load().edits || []).find(x => x.id === o.rec.id); if (e) { e.refused = msg; this.persist(); } if (typeof toast === "function") toast("Not saved: " + msg); }   /* asked once, not again at every tap */
+          continue; /* the server refused this one: drop it from the queue, keep the reason */
         }
         this.snap[o.kind + ":" + o.rec.id] = JSON.stringify(o.rec); delete this.failed[o.kind + ":" + o.rec.id]; this.outbox.shift(); this.lastOk = new Date();
         const st = Store.load(); const col = { receipt: "receipts", count: "counts", ticket: "tickets", task: "tasks", cash: "cash", transfer: "transfers", po: "orders", po_approve: "approvals", bill_paid: "billPaid", pack_size: "sizeDecisions", supplier: "edits", location: "edits", money_move: "moves" }[o.kind] || (EDIT_KINDS.includes(o.kind) ? "edits" : null);
         if (o.kind === "po" && res.data) { const rec = (st.orders || []).find(x => x.id === o.rec.id); if (rec && rec.status === "draft") rec.status = res.data.approval_needed ? "requested" : "approved"; if (rec) rec.approval_needed = !!res.data.approval_needed; }
         if (col) { const rec = (st[col] || []).find(x => x.id === o.rec.id); if (rec) { rec.synced = true; if (o.kind === "transfer") { if (res.data && res.data.status) rec.status = res.data.status; delete rec._side; } } }
+        this.put(this.K.outbox, this.outbox); this.put(this.K.snap, this.snap); this.persist();   /* v0.74.1: written down at once, so closing the app now cannot send it twice */
       }
       this.put(this.K.outbox, this.outbox); this.put(this.K.snap, this.snap);
     } finally { this.busy = false; if (typeof render === "function" && /#\/(more|today|transfers?|order|approve|bills|sizes|suppliers?|stores|money|settings|users|rules|purchases|accounts|books|recipes?)/.test(location.hash || "#/today")) render(); }

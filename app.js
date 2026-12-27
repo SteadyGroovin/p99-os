@@ -27,17 +27,26 @@ const isOffice = () => ["walk", "admin", "master"].includes(role());
 const canManage = () => role() !== "crew";
 
 /* ---------- photos: the device camera, downscaled, kept on this device until the database exists ---------- */
-const PHOTO_BIG = {};   /* v0.33: a sharper copy of the last few captures, in memory only, for the invoice reader. The kept photo stays 900 px to spare the phone's storage */
+const PHOTO_BIG = {};   /* v0.33: a sharper copy of the last capture (v0.74.1: one, not three), in memory only, for the invoice reader. The kept photo stays 900 px to spare the phone's storage */
 function takePhoto(cb, gallery) {   /* v0.47: the camera opens everywhere again (Hannah, 10 Dec). gallery=true is the second button on Receive (photoPick); its photo id starts with "phg-", so the office sees which ones came from the gallery */
-  const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; if (!gallery) inp.setAttribute("capture", "environment");
-  inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; const url = URL.createObjectURL(f); const img = new Image();
-    img.onload = () => { const c = document.createElement("canvas"); const s = Math.min(1, 900 / Math.max(img.width, img.height)); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); const id = (gallery ? "phg-" : "ph-") + Date.now(); S.photos[id] = c.toDataURL("image/jpeg", 0.72);
-      try { const s2 = Math.min(1, 2000 / Math.max(img.width, img.height)), c2 = document.createElement("canvas"); c2.width = Math.round(img.width * s2); c2.height = Math.round(img.height * s2); c2.getContext("2d").drawImage(img, 0, 0, c2.width, c2.height);
-        PHOTO_BIG[id] = c2.toDataURL("image/jpeg", 0.82); Object.keys(PHOTO_BIG).slice(0, -3).forEach(k => delete PHOTO_BIG[k]); } catch (e) { /* the 900 px photo is used instead */ }
-      URL.revokeObjectURL(url); save(); cb(id); };
+  /* v0.74.1 (Hannah, 26 Dec: gallery upload fails at MCC, the app crashes on the DC phone): the field is part of the page, a photo that cannot be opened says so, and the big picture is opened once, not twice */
+  document.querySelectorAll("input.phinp").forEach(x => x.remove());
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.className = "phinp"; inp.style.display = "none"; if (!gallery) inp.setAttribute("capture", "environment");
+  inp.onchange = () => { const f = inp.files && inp.files[0]; inp.remove(); if (!f) return; const url = URL.createObjectURL(f), img = new Image();
+    const no = () => { URL.revokeObjectURL(url); img.onload = img.onerror = null; img.src = ""; photoNo(f, gallery); };
+    const shrink = (src, w, h, max, q) => { const s = Math.min(1, max / Math.max(w, h)), c = document.createElement("canvas"); c.width = Math.round(w * s); c.height = Math.round(h * s); c.getContext("2d").drawImage(src, 0, 0, c.width, c.height); const d = c.toDataURL("image/jpeg", q); if (d.length < 200) throw new Error("empty picture"); return [c, d]; };
+    img.onerror = no;
+    img.onload = () => { let small, id;
+      try { const [c, d] = shrink(img, img.naturalWidth, img.naturalHeight, 2000, 0.82); small = shrink(c, c.width, c.height, 900, 0.72); id = (gallery ? "phg-" : "ph-") + Date.now(); PHOTO_BIG[id] = d; Object.keys(PHOTO_BIG).slice(0, -1).forEach(k => delete PHOTO_BIG[k]); c.width = small[0].width = 0; } catch (e) { return no(); }
+      S.photos[id] = small[1]; URL.revokeObjectURL(url); img.onload = img.onerror = null; img.src = ""; save(); cb(id); };
     img.src = url; };
-  inp.click();
+  document.body.appendChild(inp); inp.click();
+}
+function photoNo(f, gallery) {
+  const heic = /hei[cf]/i.test((f.type || "") + " " + (f.name || ""));
+  document.querySelectorAll(".sheet-bg.phno").forEach(x => x.remove()); const d = document.createElement("div"); d.className = "sheet-bg phno"; d.onclick = e => { if (e.target === d || e.target.closest("button")) d.remove(); };
+  d.innerHTML = `<div class="card" role="alertdialog" aria-label="Photo not added" style="max-width:340px;margin:auto"><b>This photo was not added.</b><div class="small" style="margin:8px 0 14px">${heic ? "The phone saved it in a format the app cannot open (HEIC)." : "The app could not open this photo."} ${gallery ? "Open the photo on your phone, take a screenshot of it, and choose the screenshot." : "Please take the photo again."}</div><button class="btn primary" style="width:100%">OK</button></div>`;
+  document.body.appendChild(d); d.querySelector("button").focus();
 }
 const thumb = (id, cls = "") => id && S.photos[id] ? `<img class="thumb ${cls}" src="${S.photos[id]}" alt="photo" onclick="event.stopPropagation();openPhoto('${id}')">` : "";
 function openPhoto(id) { const d = document.createElement("div"); d.className = "sheet-bg"; d.onclick = () => d.remove(); d.innerHTML = `<img src="${S.photos[id]}" style="max-width:96vw;max-height:90vh;border-radius:12px;margin:auto">`; document.body.appendChild(d); }
