@@ -17,8 +17,11 @@
   h1 { font-size:24px; line-height:1.2; margin:6px 0 4px }
   .mut { color:var(--mut) } .small { font-size:14px }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-top:14px }
-  .big { display:grid; grid-template-columns:repeat(3,1fr); gap:8px }
-  .big div { display:grid } .big span { font-size:13px; color:var(--mut) } .big b { font-size:20px; font-variant-numeric:tabular-nums }
+  /* v0.75.0 (Cherry, 29 Dec): the store cash that stays in the drawer is the main number; the full count stays visible (Mike, 3 Nov) */
+  .keep span { display:block; color:var(--mut) } .keep b { display:block; font-size:40px; line-height:1.15; font-variant-numeric:tabular-nums }
+  .big .short { color:var(--bad) }
+  .big { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line) }
+  .big div { display:grid } .big span { font-size:13px; color:var(--mut) } .big b { font-size:18px; font-variant-numeric:tabular-nums }
   table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums }
   td { padding:6px 0; border-bottom:1px solid var(--line) } td:last-child, td:nth-child(2) { text-align:right }
   button { font:inherit; font-weight:600; width:100%; min-height:52px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--ink); margin-top:10px; cursor:pointer }
@@ -49,18 +52,20 @@ const head = `<div class="brand">Rocket Boracay · Morning run</div>`;
 function stop(title, text) { app.innerHTML = `${head}<h1>${esc(title)}</h1><p class="mut">${esc(text)}</p>`; }
 let D = null;
 function draw(msg) {
+  const short = Math.max(0, +(D.fund || 0) - +(D.cash_total || 0)), keep = +(D.fund || 0) - short;   /* less counted than the store cash: show what is really there */
   const rows = [1000, 500, 200, 100, 50, 20, 10, 5, 1].map(d => [d, +((D.cash || {})[d] || 0)]).filter(r => r[1] > 0)
     .map(([d, n]) => `<tr><td>₱${d.toLocaleString("en-PH")}</td><td>× ${n}</td><td>${peso(d * n)}</td></tr>`).join("");
   const done = D.confirmed_at
     ? `<div class="note ${D.confirm_ok ? "ok" : "bad"}">${D.confirm_ok ? "✓ Confirmed as correct" : "✗ Marked as not correct"} at ${esc(time(D.confirmed_at))}.${D.confirm_note ? `<br><span class="small">“${esc(D.confirm_note)}”</span>` : ""}</div>`
-    : `<div class="card"><b>${esc(D.cashier || "Cashier")}: did you count this money together, and is it correct?</b>
-        <button class="yes" id="yes" onclick="send(true)">Yes, correct. I counted it together.</button>
+    : `<div class="card"><b>${esc(D.cashier || "Cashier")}: did you count the money together, and is ${peso(keep)} store cash in the drawer now?</b>
+        <button class="yes" id="yes" onclick="send(true)">Yes, ${peso(keep)} is in the drawer</button>
         <button id="no" onclick="document.getElementById('nobox').hidden=false;this.hidden=true">No, something is not correct</button>
-        <div id="nobox" hidden><textarea id="why" placeholder="What is not correct? Example: we counted ₱500 less."></textarea><button onclick="send(false)">Send: not correct</button></div>
+        <div id="nobox" hidden><textarea id="why" placeholder="What is not correct? Example: the store cash is ₱500 less."></textarea><button onclick="send(false)">Send: not correct</button></div>
         ${msg ? `<div class="note bad small">${esc(msg)}</div>` : ""}</div>`;
   app.innerHTML = `${head}<h1>${esc(D.store)}</h1><div class="mut">${esc(day(D.day))}</div>
-    <div class="card big"><div><span>Drawer</span><b>${peso(D.cash_total)}</b></div><div><span>Fund kept</span><b>${peso(D.fund)}</b></div><div><span>Cash sales</span><b>${peso(D.cash_sales)}</b></div></div>
-    <div class="card"><table>${rows || `<tr><td class="mut">No notes or coins recorded</td></tr>`}<tr><td><b>Total</b></td><td></td><td><b>${peso(D.cash_total)}</b></td></tr></table></div>${done}`;
+    <div class="card keep"><span>Store cash that stays in the drawer</span><b>${peso(keep)}</b>
+      <div class="big"><div><span>Counted together</span><b>${peso(D.cash_total)}</b></div>${short ? `<div><span>Missing from ${peso(D.fund)}</span><b class="short">${peso(short)}</b></div>` : `<div><span>Cash sales taken out</span><b>${peso(D.cash_sales)}</b></div>`}</div></div>
+    <div class="card"><table>${rows || `<tr><td class="mut">No notes or coins recorded</td></tr>`}<tr><td><b>Total counted</b></td><td></td><td><b>${peso(D.cash_total)}</b></td></tr></table></div>${done}`;
 }
 async function send(ok) {
   const why = ok ? null : (document.getElementById("why").value || "").trim();

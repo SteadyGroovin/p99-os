@@ -76,13 +76,14 @@ function mrConfChip(t) { if (!t || !t.confirm_token) return ""; return t.confirm
 function mrQrCard(t) {
   if (!t || !t.confirm_token) return "";
   const who = esc(mrName(t.received_person, t.received_by) || "the cashier");
-  if (t.confirmed_at && t.confirm_ok) return `<section class="card small">${chip("ok", "Cashier confirmed")} ${who} confirmed ${peso(t.cash_total)} at ${esc(mrTime(t.confirmed_at))}.</section>`;
+  if (t.confirmed_at && t.confirm_ok) return `<section class="card small">${chip("ok", "Cashier confirmed")} ${who} confirmed ${peso(Math.min(+t.fund, +t.cash_total))} store cash at ${esc(mrTime(t.confirmed_at))}. Counted together: ${peso(t.cash_total)}.</section>`;
   if (t.confirmed_at) return `<section class="card warnbox small">${chip("bad", "Cashier: not correct")} ${who} at ${esc(mrTime(t.confirmed_at))}: “${esc(t.confirm_note || "")}”. Count again together and send a correction; a new code appears.</section>`;
   setTimeout(mrDrawQr, 0);
   /* on the result screen, look again every 8 s until the cashier has answered */
   if (/\/sent$/.test(location.hash) && !MR.qrPoll) MR.qrPoll = setTimeout(() => { MR.qrPoll = null; if (/\/sent$/.test(location.hash) && !MR.loading) { MR.setupAt = 0; mrLoad(); } }, 8000);
   return `<section class="card mr-qrc"><div>${chip("warn", "Waiting for the cashier")}</div><h2 style="margin-top:10px">${who}: scan this with your phone camera</h2>
-    <div class="small mut">You counted ${peso(t.cash_total)} together. The cashier confirms it on their own phone.</div>
+    <div class="num" style="font-size:28px;font-weight:700;margin-top:6px">${peso(Math.min(+t.fund, +t.cash_total))}</div>
+    <div class="small mut">Store cash that stays in the drawer. The cashier confirms it on their own phone. You counted ${peso(t.cash_total)} together.</div>
     <div id="mr-qr" class="mr-qr" data-url="${esc(mrConfirmUrl(t.confirm_token))}"><span class="mut small">Loading the code…</span></div>
     <button class="btn full" onclick="MR.setupAt=0;mrLoad().then(render)">${MR.loading ? "Checking…" : "Check again"}</button></section>`;
 }

@@ -122,12 +122,22 @@ const Sync = {
   state() { const n = this.pending(), f = Object.keys(this.failed).length; return { n, f, err: this.err, label: n ? `${n} waiting to save${this.err ? " · " + (navigator.onLine ? "retrying" : "offline") : ""}` : f ? `${f} refused by the database` : "all saved", cls: n ? "warn" : f ? "bad" : "ok" }; },
 
   /* ---------- photos ---------- */
-  async upload(id) {
+  /* v0.75.0 (29 Dec): one upload per photo at a time. The camera and the Expenses form both sent the same photo; the second try was refused
+     (a saved photo cannot be overwritten) and came back every 30 s, about 300 times. Now the second caller waits for the first, and a photo
+     that is already in the bucket counts as saved. The path is fixed at the first try, so switching store cannot save it twice. */
+  uploading: {},
+  upload(id, path) {
+    if (this.photos[id]) return Promise.resolve();
+    if (!this.uploading[id]) this.uploading[id] = this.sendPhoto(id, path || `${typeof curStore === "function" ? curStore() : "P99"}/${id}.jpg`).finally(() => { delete this.uploading[id]; });
+    return this.uploading[id];
+  },
+  async sendPhoto(id, path) {
     if (!this.on || typeof sb === "undefined" || !sb.storage) return; const data = Store.load().photos[id]; if (!data || !data.startsWith("data:")) return;
-    try { const blob = await (await fetch(data)).blob(); const path = `${curStore()}/${id}.jpg`;
-      const { error } = await sb.storage.from("photos").upload(path, blob, { contentType: "image/jpeg", upsert: true }); if (error) throw error;
-      this.photos[id] = path; this.put(this.K.photos, this.photos); this.collect();                /* records that carry this photo now get their path */
-    } catch (e) { this.err = "photo not uploaded: " + (e.message || e); setTimeout(() => this.upload(id), 30000); }
+    try { const blob = await (await fetch(data)).blob();
+      const { error } = await sb.storage.from("photos").upload(path, blob, { contentType: "image/jpeg", upsert: false });
+      if (error && !(String(error.statusCode || error.status) === "409" || /already exists|duplicate/i.test(error.message || ""))) throw error;
+      this.photos[id] = path; if (/^photo not uploaded/.test(this.err || "")) this.err = null; this.put(this.K.photos, this.photos); this.collect();                /* records that carry this photo now get their path */
+    } catch (e) { this.err = "photo not uploaded: " + (e.message || e); setTimeout(() => this.upload(id, path), 30000); }
   },
   async fetchPhotos() {
     if (typeof sb === "undefined" || !sb.storage) return; const st = Store.load(); st.photos = st.photos || {};
