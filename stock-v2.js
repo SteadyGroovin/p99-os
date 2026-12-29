@@ -167,6 +167,10 @@ function skDiverge(rows) {   // ranked variance bars: short to the left, over to
     return `<div class="dvr" data-tt="${esc(r.it.name)}|counted ${fmt(r.counted)} · expected ${fmt(r.expected)} ${esc(r.it.unit)} · ${r.b.v > 0 ? "+" : ""}${fmt(r.b.v)} (${Math.round(r.b.pct * 100)}%)${r.imp != null ? " · " + (r.imp < 0 ? "−" : "+") + peso(Math.abs(r.imp)) : ""}"><span class="nm">${esc(r.it.name)}</span><span class="tr"><i class="${neg ? "neg" : "pos"}" style="${neg ? "right:50%" : "left:50%"};width:${w.toFixed(1)}%"></i><b></b></span><span class="vl num">${r.b.v > 0 ? "+" : r.b.v < 0 ? "−" : ""}${fmt(Math.abs(r.b.v))}<small>${r.imp != null ? (r.imp < 0 ? "−" : "+") + peso(Math.abs(r.imp)) : esc(r.it.unit)}</small></span><span class="st">${chip(r.b.cls, r.b.cls === "ok" ? "ok" : r.b.cls === "warn" ? "check" : "recount")}</span></div>`; }).join("")}</div>
     <div class="legend"><span>◀ short</span><span>over ▶</span><span class="mut">bar = % off expected · chip = band</span></div>${rows.length > R.length ? `<div class="tiny mut" style="margin-top:6px">${rows.length - R.length} counted item${rows.length - R.length > 1 ? "s have" : " has"} no expected figure yet (not sold 1:1 on UTAK) — see the table.</div>` : ""}`;
 }
+/* v0.76.0: grams or kilos? asked on the review page, one box per item, before the count can be sent */
+const ckSmall = () => { const d = S.draft; return d ? ITEMS.filter(i => smallQty(i.unit, d.lines[i.id]) && (d.smallOk || {})[i.id] !== d.lines[i.id]) : []; };
+function ckSmallSet(id, yes) { const d = S.draft, it = Store.item(id); if (!d || !it || d.lines[id] == null) return;
+  if (yes) { const q = smallBig(d.lines[id]); d.lines[id] = q; d.text[id] = `${fmt(q)} ${it.unit}`; (d.raw = d.raw || {})[id] = { loose: String(q) }; } (d.smallOk = d.smallOk || {})[id] = d.lines[id]; save(); render(); }
 function viewCountSummary() {
   const d = S.draft; if (!d) return viewCount(); const sk = d.skip || {};
   const rows = skVarRows(d.lines, id => { const ex = Store.expected(id); return ex ? ex.value : null; });
@@ -176,7 +180,9 @@ function viewCountSummary() {
   const val = skSum(rows.filter(r => r.price != null).map(r => r.counted * r.price));
   const tiles = `<div class="grid2">${tile("Counted", rows.length, `of ${scoped.length} on the list`, "")}${tile("On target", ok.length, ok.length ? chip("ok", "within band") : "", "")}${tile("To check", bad.length + warn.length, bad.length ? chip("bad", bad.length + " recount") : warn.length ? chip("warn", warn.length + " a little off") : `<span class="mut">none</span>`, "")}${tile("₱ impact", imp.length ? (impTot < 0 ? "−" : "") + peso(Math.abs(impTot)) : "—", imp.length ? `${imp.length} items with a price · stock value ${peso(val)}` : `<span class="mut">no delivery prices yet</span>`, "")}</div>`;
   const tbl = rows.slice().sort((a, b) => SK_ORDER[a.b.cls] - SK_ORDER[b.b.cls]).map(r => `<tr><td><b>${esc(r.it.name)}</b><div class="tiny mut">${esc(d.text[r.id] || "")}</div></td><td class="n num">${fmt(r.counted)}</td><td class="n num mut">${r.expected != null ? fmt(r.expected) : "—"}</td><td class="n">${r.b.cls ? chip(r.b.cls, r.b.label) : `<span class="chip">no base</span>`}</td></tr>`).join("");
+  const small = ckSmall();
   return shell("Review the count", `${rows.length} items · sales to ${dayName(Store.salesThrough())}`, `
+    ${small.map(i => smallBox(i.unit, d.lines[i.id], `ckSmallSet('${esc(i.id)}',true)`, `ckSmallSet('${esc(i.id)}',false)`, `ckRecount('${esc(i.id)}')`, i.name)).join("")}
     ${bad.length ? `<div class="alert bad">▲ ${bad.length} item${bad.length > 1 ? "s" : ""} far from expected — recount them or say why in the note.</div>` : warn.length ? `<div class="alert warn">▲ ${warn.length} item${warn.length > 1 ? "s" : ""} a little off — say why in the note if you know.</div>` : rows.length && !nob.length ? `<div class="alert ok">✓ Counted items match what was expected.</div>` : ""}
     ${missing.length ? `<div class="alert warn">○ ${missing.length} item${missing.length > 1 ? "s" : ""} ${d.kind === "spot" ? "you chose" : "on the list"} not counted yet.</div>` : ""}
     ${d.kind === "spot" ? `<div class="tiny mut">Daily count: only these items are sent. Every other item stays as it is.</div>` : ""}
@@ -187,7 +193,8 @@ function viewCountSummary() {
     ${missing.length ? `<section class="card"><h3>Not counted (${missing.length})</h3><div class="chips">${missing.map(i => `<button class="chip" onclick="ckRecount('${esc(i.id)}')">${esc(i.name)}</button>`).join("")}</div></section>` : ""}
     ${skipped.length ? `<section class="card"><h3>Skipped (${skipped.length})</h3><div class="small mut">${skipped.map(i => esc(i.name)).join(" · ")} — sent as not counted.</div></section>` : ""}
     <div class="field"><label>Note</label><textarea class="in" id="cnote" oninput="S.draft.note=this.value" placeholder="e.g. 2 Coke Zero given to guests">${esc(d.note || "")}</textarea></div>
-    <div class="bottom-act"><button class="btn primary full" ${rows.length ? "" : "disabled"} onclick="submitCount()">Send the count</button></div>
+    <div class="bottom-act"><button class="btn primary full" ${rows.length && !small.length ? "" : "disabled"} onclick="submitCount()">Send the count</button></div>
+    ${small.length ? `<div class="tiny mut" style="text-align:center">First answer the ${small.length === 1 ? "yellow box" : small.length + " yellow boxes"} at the top.</div>` : ""}
     <div class="tiny mut">Expected = last count + received − sold (UTAK, items sold 1:1). Green within 1 unit or 2 %, amber within 2 units or 3 %, red beyond.</div>`, { back: "#/count" });
 }
 
@@ -219,6 +226,12 @@ function skRcCalc(l) {   /* fields → qty (what came, count units), price (per 
   if (!l.gotEdited) l.qty = inv; l.price = amt != null && inv ? amt / inv : null;
   l.text = inv ? `${fmt(parseFloat(l.outer))} × ${fmt(parseFloat(l.inside))} ${skU(l)} on invoice${l.qty != null && l.qty !== inv ? ` · came ${fmt(Math.round(l.qty / skF(l) * 1000) / 1000)}` : ""}` : ""; }
 function skRcSet(i, k, v) { const l = rc.lines[i]; if (!l) return; l[k] = v; if (k === "inside") l.insideAuto = false; if (k === "got") { const g = parseFloat(v); l.gotEdited = v !== "" && !isNaN(g); l.qty = l.gotEdited ? skQ(g, l) : skInv(l); l.counted = l.gotEdited || l.counted; } if (k === "pk") { l.gotEdited = false; l.got = ""; } if (k === "outer" || k === "inside" || k === "pk") l.counted = false; skRcCalc(l); render(); }
+/* v0.76.0: grams or kilos? the invoice quantity or what came is under 30 g / ml and nobody has answered yet */
+function skSmall(l) { const it = Store.item(l.item); if (!it || l.pk != null || rc.kind === "pullout") return null; const inv = skInv(l);
+  const q = smallQty(it.unit, inv) ? inv : smallQty(it.unit, l.qty) ? l.qty : null; return q != null && l.smallOk !== q ? q : null; }
+function skSmallYes(i) { const l = rc.lines[i], it = Store.item(l.item), o = parseFloat(l.outer), e = parseFloat(l.inside);
+  if (smallQty(it.unit, skInv(l))) { if (e !== 1 && e < SMALL_MAX) l.inside = String(smallBig(e)); else l.outer = String(smallBig(o)); skRcCalc(l); }
+  if (smallQty(it.unit, l.qty)) { l.qty = smallBig(l.qty); l.gotEdited = true; skRcCalc(l); } render(); }
 function skRcLine(id, extra) { const ins = rc.supplier ? skLastInside(id, rc.supplier) : null;
   return Object.assign({ item: id, outer: "", inside: ins != null ? String(ins) : "", insideAuto: ins != null, amt: "", qty: null, price: null, text: "", counted: false, gotEdited: false }, extra || {}); }
 function skRcPad(id) { if (!id || !Store.item(id)) return; if (rc.lines.some(l => l.item === id)) { toast("Already on the list."); return; } rc.lines.push(skRcLine(id)); render(); }
@@ -363,6 +376,7 @@ function viewReceive() {
         <div class="tiny mut rhint">${l.insideAuto ? `×${esc(l.inside)} from the last delivery: check the invoice` : `Invoice says CASE X 12 → type 12 · single ${u}s → 1`}</div>
         <label class="rpin ${ph}"><span>Line amount ₱</span><input class="in num ramt" inputmode="decimal" aria-label="Amount column for ${esc(it.name)}" placeholder="${lp && inv ? fmt(Math.round(lp.price * skInv(l) * 100) / 100) : "amount"}" value="${esc(l.amt)}" onchange="skRcSet(${i},'amt',this.value)"></label>
         <div class="pflag">${l.price != null ? skPriceFlag(l.item, l.price) : lp ? `<span class="tiny mut">last ${skP(lp.price * f)} per ${u} on ${esc(dayName(lp.day))}</span>` : `<span class="tiny mut">no earlier price</span>`}</div></div>` : ""}
+      ${skSmall(l) != null ? `<div style="grid-column:1/-1">${smallBox(it.unit, skSmall(l), `skSmallYes(${i})`, `rc.lines[${i}].smallOk=skSmall(rc.lines[${i}]);render()`)}</div>` : ""}
       ${rc.kind !== "pullout" && !rc.edit ? countRow : ""}
       ${it.sizeUnknown ? `<div class="tiny" style="grid-column:1/-1;margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="${l.size > 0 || l.noSize ? "band-ok" : "band-warn"}">One ${esc(it.unit)} holds</span><input class="in num" inputmode="decimal" style="width:96px" aria-label="Size of one ${esc(it.unit)} in ${esc(it.base)}" placeholder="size" value="${l.size > 0 ? l.size : ""}" onchange="rc.lines[${i}].size=this.value===''?null:parseFloat(this.value);rc.lines[${i}].noSize=false;render()"><span>${esc(it.base)}</span><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" ${l.noSize ? "checked" : ""} onchange="rc.lines[${i}].noSize=this.checked;render()"> not printed</label></div>` : ""}
       ${it.expiry && rc.kind !== "pullout" ? `<div class="tiny" style="grid-column:1/-1;margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="${l.exp ? "band-ok" : "mut"}">Expires</span><input class="in" type="date" style="width:170px" aria-label="Expiry date of ${esc(it.name)}" value="${esc(l.exp || "")}" onchange="rc.lines[${i}].exp=this.value||null;render()"><span class="mut">from the label (optional)</span></div>` : ""}
@@ -370,6 +384,7 @@ function viewReceive() {
   const priced = rc.lines.filter(l => l.price != null); const tot = skSum(priced.map(l => skAmt(l) != null ? skAmt(l) : l.price * l.qty)); const flags = priced.filter(l => { const lp = Store.lastPrice(l.item); return lp && Math.abs((l.price - lp.price) / lp.price) >= SK_PRICE_TOL; });
   const short = skShort(); const totOk = rc.total !== "" && !isNaN(parseFloat(rc.total)) && parseFloat(rc.total) >= 0; rcSameCheck();
   const need = []; if (!rc.supplier) need.push(rc.kind === "pullout" ? "where from" : "supplier"); if (!rc.lines.length && (rc.kind !== "delivery" || !rc.photo || rc.edit)) need.push(rc.kind === "delivery" ? "at least one item, or the photo" : "at least one item"); if (rc.lines.some(l => !(skInv(l) > 0) && !(l.qty > 0))) need.push("invoice qty × inside each on every line"); else if (rc.lines.some(l => !(l.qty > 0))) need.push("what came on every line");
+  if (rc.lines.some(l => skSmall(l) != null)) need.push("grams or kilos (answer the yellow box)");
   if (!rc.edit && rc.lines.some(l => skInv(l) > 0 && !l.counted)) need.push("count every line and tick Counted");
   if (rc.lines.some(l => { const it = Store.item(l.item); return it && it.sizeUnknown && !(l.size > 0) && !l.noSize; })) need.push("the size from the label (or tick not printed)");
   if (!totOk) need.push("total ₱"); if (!rc.pay_mode) need.push("paid now or bill"); if (rc.kind !== "pullout" && !rc.photo) need.push("photo");

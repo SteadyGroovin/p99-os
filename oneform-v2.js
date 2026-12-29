@@ -122,6 +122,7 @@ const ofSteer = a => !!a && a.type === "cost" && ofGoods(a.account) && ofList().
 function ofAddLine() {
   const o = FD.one, a = o.add; if (!a) return;
   if (a.type === "item") { if (!(+a.qty > 0)) return toast("Type the quantity."); if (!(+a.amt > 0)) return toast("Type the amount of this line.");
+    if (smallQty(a.unit, +a.qty) && a.smallOk !== +a.qty) { a.ask = true; return render(); }   /* v0.76.0: grams or kilos? */
     const it = ofItem(a.item), f = (it.units.find(u => u[0] === a.unit) || [0, 1])[1];
     o.lines.push({ uid: ++o.n, type: "item", item: a.item, name: it.name, qty: +a.qty, unit: a.unit, count: fdR(+a.qty * f), countUnit: it.unit, amt: fdR(+a.amt) }); }
   else { if (!a.account) return toast("Pick what kind of cost it is."); if (ofSteer(a) && !a.noitem) return toast("Goods go in as an item. Tap Pick the item, or tick Not in the item list."); if (!(+a.amt > 0)) return toast("Type the amount.");
@@ -129,6 +130,7 @@ function ofAddLine() {
     o.lines.push({ uid: ++o.n, type: "cost", label: a.label, account: a.account, what: (a.what || "").trim(), amt: fdR(+a.amt) }); }
   o.add = null; render();
 }
+function ofSmall(yes) { const a = FD.one.add; if (yes && smallQty(a.unit, +a.qty)) a.qty = String(smallBig(+a.qty)); /* corrected by hand meanwhile: leave it */ a.smallOk = +a.qty; a.ask = false; ofAddLine(); }
 function ofLinesStep() {
   const o = FD.one, a = o.add, c = OF_ITEMS[o.store] || { state: "loading", list: [] }, has = c.list.length > 0;
   const lines = o.lines.map((l, i) => `<div class="of-line"><div class="m"><div>${esc(ofLineText(l))}</div><div class="tiny mut">${l.type === "item" ? `${fdP(l.amt / l.qty)} per ${esc(l.unit)}${l.unit !== l.countUnit ? ` · ${fmt(l.count)} ${esc(l.countUnit)} into stock` : " · into stock"}` : "cost, not stock"}</div></div>
@@ -142,7 +144,7 @@ function ofLinesStep() {
       <div class="of-row" style="margin-top:8px"><div class="field"><label>Quantity</label><input class="in num" id="ofqty" inputmode="decimal" placeholder="0" value="${esc(String(a.qty))}" oninput="FD.one.add.qty=this.value"></div>
         <div class="field"><label>Unit</label>${us.length > 1 ? `<select class="in" onchange="FD.one.add.unit=this.value">${us.map(([u, f]) => `<option value="${esc(u)}" ${a.unit === u ? "selected" : ""}>${esc(u)}${f > 1 ? ` (${fmt(f)} ${esc(it.unit)})` : ""}</option>`).join("")}</select>` : `<input class="in" value="${esc(it.unit)}" disabled>`}</div>
         <div class="field"><label>Amount ₱</label><input class="in num" inputmode="decimal" placeholder="0.00" value="${esc(String(a.amt))}" oninput="FD.one.add.amt=this.value" onkeydown="if(event.key==='Enter')ofAddLine()"></div></div>
-      <div class="of-nav"><button class="btn primary" onclick="ofAddLine()">Add line</button><button class="btn ghost" onclick="FD.one.add=null;render()">Cancel</button></div>`; }
+      ${a.ask && smallQty(a.unit, +a.qty) ? smallBox(a.unit, +a.qty, "ofSmall(true)", "ofSmall(false)", "FD.one.add.ask=false;FD.one.add.qty='';render();setTimeout(()=>{const e=document.getElementById('ofqty');if(e)e.focus()},50)") : `<div class="of-nav"><button class="btn primary" onclick="ofAddLine()">Add line</button><button class="btn ghost" onclick="FD.one.add=null;render()">Cancel</button></div>`}`; }
   else if (a && a.type === "cost") { const quick = SP_QUICK.map(([l, c2]) => [l, acQuick(o.store, c2)]).filter(q => q[1]);   /* v0.61.0: the chosen store's own accounts */
     form = `<div class="field" style="margin-top:12px"><label>What kind of cost${acHasChart(o.store) ? ` <span class="tiny mut">· accounts of ${esc(ofStoreName(o.store))}</span>` : ""}</label><div class="chips">${quick.map(([l, q]) => `<button class="chip ${a.label === l && !a.other ? "info" : ""}" onclick="Object.assign(FD.one.add,{label:'${l}',account:'${esc(q.code)}',other:false});render()">${esc(l)}</button>`).join("")}<button class="chip ${a.other ? "info" : ""}" onclick="Object.assign(FD.one.add,{label:'',account:'',other:true});render()">Other</button></div>
         ${a.other ? `<select class="in" style="margin-top:8px" onchange="FD.one.add.account=this.value;FD.one.add.label=this.value?this.selectedOptions[0].text.replace(/^\\d{4} · /,''):'';render()">${acOptions(o.store, a.account)}</select>` : ""}

@@ -50,12 +50,22 @@ function recCount(id) {
       ${c.note ? `<div class="small" style="margin-top:8px">Note: ${esc(c.note)}</div>` : ""}</section>
     <button class="btn primary full" onclick="recCountSave('${esc(c.id)}')">Save the changes</button>${recDelCard("count", c.id)}`, { back: "#/records" });
 }
-function recCountSave(id) {
+function recSmall(id, yes) {   /* v0.76.0: the numbers just corrected are still under 30 g / ml */
+  if (yes) document.querySelectorAll(".recq[data-small]").forEach(e => { const it = Store.item(e.dataset.id), q = Number(e.value.replace(/,/g, "")); if (it && smallQty(it.unit, q)) e.value = String(smallBig(q)); });   /* corrected by hand meanwhile: leave it */
+  recCountSave(id, true); }
+function recCountSave(id, sure) {
   const c = S.counts.find(x => x.id === id); if (!c) return;
   const ch = []; let bad = null;
   document.querySelectorAll(".recq").forEach(e => { const t = e.value.replace(/,/g, "").trim(), k = e.dataset.id; if (t === "") return ch.push([k, null]); const q = Number(t); if (!(q >= 0)) { bad = bad || e; return; } if (q !== c.lines[k]) ch.push([k, q]); });
   if (bad) { bad.focus(); return toast("Numbers only, 0 or more."); }
   if (!ch.length) return toast("Nothing changed.");
+  const old = document.getElementById("recsmall"); if (old) old.remove();
+  const sm = sure ? [] : ch.filter(([k, q]) => { const it = Store.item(k); return it && smallQty(it.unit, q); });
+  if (sm.length) { document.querySelectorAll(".recq").forEach(e => { if (sm.some(x => x[0] === e.dataset.id)) e.dataset.small = "1"; else delete e.dataset.small; });
+    const b = document.createElement("div"); b.id = "recsmall"; b.className = "alert warn"; b.style.margin = "10px 0";
+    b.innerHTML = `<b>Grams or kilos?</b> Very little: ${sm.map(([k, q]) => `${esc(Store.item(k).name)} ${smallN(q)} ${esc(Store.item(k).unit)}`).join(", ")}.
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm primary" onclick="recSmall('${esc(id)}',true)">Change to ${sm.map(([k, q]) => `${smallN(smallBig(q))} ${esc(Store.item(k).unit)}`).join(", ")}</button><button class="btn sm" onclick="recSmall('${esc(id)}',false)">No, right as typed</button></div>`;
+    const btn = document.querySelector('[onclick^="recCountSave"]'); btn.parentNode.insertBefore(b, btn); b.scrollIntoView({ block: "center" }); return; }
   if (ch.filter(x => x[1] == null).length === Object.keys(c.lines).length) return toast("All boxes are empty. Delete the count instead.");
   ch.forEach(([k, q]) => { if (q == null) { delete c.lines[k]; if (c.text) delete c.text[k]; if (c.var) delete c.var[k]; } else { c.lines[k] = q; if (c.text) delete c.text[k]; if (c.var && c.var[k]) c.var[k].counted = q; } });
   c.synced = false; save(); toast(`${ch.length} item${ch.length > 1 ? "s" : ""} corrected.`); go("#/records");

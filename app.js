@@ -173,6 +173,17 @@ function viewCountPlace_v1(placeId) {
     <div class="bottom-act">${nextPl ? `<button class="btn primary full" onclick="go('#/count/${nextPl.id}')">Next: ${nextPl.name} ›</button>` : `<button class="btn primary full" onclick="go('#/count/summary')">Review and send ›</button>`}</div>${padHTML()}`, { back: "#/count" });
 }
 let pad = null;
+/* v0.76.0 (29 Dec): kilos typed into a gram field. Gouda 0.504 kg went in as 0.504 g on 7 deliveries in December, and many counts did the same.
+   Under 30 g or ml the app asks once what was meant; "as typed" stays possible. Used by the pad (pull-outs), the count review, Receive, the Expenses form and Records. */
+const SMALL_MAX = 30;
+const smallQty = (unit, qty) => /^(g|ml)$/i.test(unit || "") && qty > 0 && qty < SMALL_MAX;
+const smallBig = qty => Math.round(qty * 1e6) / 1e3;
+const smallN = n => Number(n).toLocaleString("en-US", { maximumFractionDigits: 3 });
+function smallBox(unit, qty, yes, no, again, name) { const u = esc(unit), kg = /^g$/i.test(unit) ? "kg" : "liters";
+  return `<div class="alert warn smallq" role="alertdialog" aria-label="Check the amount" style="margin-top:10px"><b>${name ? esc(name) + ": " : ""}${smallN(qty)} ${u} is very little.</b> Did you mean ${smallN(qty)} ${kg}? That is ${smallN(smallBig(qty))} ${u}.
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm primary" onclick="${yes}">Yes, ${smallN(smallBig(qty))} ${u}</button><button class="btn sm" onclick="${no}">No, ${smallN(qty)} ${u} is right</button>${again ? `<button class="btn sm" onclick="${again}">Type again</button>` : ""}</div></div>`; }
+function padSmall(yes) { if (!pad) return; if (yes) pad.loose = String(smallBig(parseFloat(pad.loose))); pad.sure = true; pad.ask = false; padEnter(); }
+function padAgain() { pad.ask = false; pad.loose = ""; pad.field = "loose"; render(); }
 /* v0.32 (2026-11-26): one item, several pack sizes. Nutella comes as a 3 kg pail and, when the supplier has none, as 900 g and 680 g jars
    that go into the same recipes (Hannah). it.packs = [{unit, per}] are the other sealed packs of the same item (per = base units in one).
    The pad takes them next to the main count unit and saves the sum in the main unit (2 jars of 900 g = 0.6 pail),
@@ -187,11 +198,12 @@ function padText() { const it = Store.item(pad.itemId); const p = parseFloat(pad
   const alts = padAlt(it).map((a, i) => [parseFloat(pad["a" + i]) || 0, a]).filter(x => x[0]); if (!alts.length) return qtyText(it, p, l);
   return (l ? [`${fmt(l)} ${it.unit}`] : []).concat(alts.map(([n, a]) => `${fmt(n)} ${altLabel(it, a)}`)).join(" + "); }
 function openPad(itemId, mode = "count", onDone) { const it = Store.item(itemId); pad = { itemId, mode, onDone, field: it.pack ? "packs" : "loose", packs: "", loose: "" }; padAlt(it).forEach((a, i) => { pad["a" + i] = ""; }); render(); }
-function padKey(k) { if (!pad) return; const f = pad.field; if (k === "⌫") pad[f] = pad[f].slice(0, -1); else if (k === ".") { if (!pad[f].includes(".")) pad[f] = (pad[f] || "0") + "."; } else if (pad[f].length < 6) pad[f] = (pad[f] === "0" ? "" : pad[f]) + k; render(); }
+function padKey(k) { if (!pad) return; pad.ask = pad.sure = false; const f = pad.field; if (k === "⌫") pad[f] = pad[f].slice(0, -1); else if (k === ".") { if (!pad[f].includes(".")) pad[f] = (pad[f] || "0") + "."; } else if (pad[f].length < 6) pad[f] = (pad[f] === "0" ? "" : pad[f]) + k; render(); }
 function padTotal() { const it = Store.item(pad.itemId); const p = parseFloat(pad.packs) || 0, l = parseFloat(pad.loose) || 0; const main = it.pack ? p * it.pack + l : l;
   const alt = padAlt(it).reduce((s, a, i) => s + (parseFloat(pad["a" + i]) || 0) * a.per / it.per, 0); return alt ? Math.round((main + alt) * 1e4) / 1e4 : main; }
 function padEnter() {
   const it = Store.item(pad.itemId); const total = padTotal(); const txt = padText();
+  if (!pad.sure && smallQty(it.unit, total) && total === parseFloat(pad.loose)) { pad.ask = true; render(); return; }
   if (pad.mode === "receive") { const cb = pad.onDone; pad = null; cb(total, txt); render(); return; }
   S.draft.lines[it.id] = total; S.draft.text[it.id] = txt; save();
   const its = itemsIn(it.place); const i = its.findIndex(x => x.id === it.id); const next = its.slice(i + 1).find(x => S.draft.lines[x.id] == null) || its.find(x => S.draft.lines[x.id] == null);
@@ -204,8 +216,8 @@ function padHTML() {
     <div class="head"><div><div class="nm">${esc(it.name)}</div><div class="tiny mut">${ex ? `last ${fmt(ex.base.qty)} ${it.unit}${ex.value != null ? ` · expected ${fmt(ex.value)}` : ""}` : (pad.mode === "receive" ? "how much arrived" : "first count")}</div></div><button class="btn ghost" onclick="pad=null;render()">${ic("x-close")}</button></div>
     ${it.pack ? `<div class="units"><button class="btn ${pad.field === "packs" ? "on" : ""}" onclick="pad.field='packs';render()">${esc(it.packUnit)}s <span class="tiny">×${it.pack}${it.verify ? " ?" : ""}</span></button><button class="btn ${pad.field === "loose" ? "on" : ""}" onclick="pad.field='loose';render()">loose ${esc(it.unit)}</button></div>` : padTabs(it)}
     <div class="disp"><div><span class="big num">${pad[pad.field] || "0"}</span> <span class="unit">${esc(padUnit(it))}</span></div><div class="eq num">${it.pack || padAlt(it).length ? `= ${fmt(total)} ${esc(it.unit)}${padAlt(it).length ? ` · ${fmt(Math.round(total * it.per))} ${esc(it.base)}` : ""}` : ""}</div></div>
-    <div class="pad">${keys}</div>
-    <button class="btn primary full" style="margin-top:10px" onclick="padEnter()">${pad.mode === "receive" ? "Add" : "Save and next"}</button></div></div>`;
+    ${pad.ask ? smallBox(it.unit, total, "padSmall(true)", "padSmall(false)", "padAgain()") + "</div></div>" : `<div class="pad">${keys}</div>
+    <button class="btn primary full" style="margin-top:10px" onclick="padEnter()">${pad.mode === "receive" ? "Add" : "Save and next"}</button></div></div>`}`;
 }
 function viewCountSummary_v1() {
   const draft = S.draft; if (!draft) return viewCount(); const ids = Object.keys(draft.lines);
